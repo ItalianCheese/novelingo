@@ -200,7 +200,7 @@ npx --yes @tauri-apps/cli@2 bundle --bundles nsis
 ## Файлы поставки
 
 - `NovelLingo.exe` — портативная сборка (Windows x64), 33,5 МБ.
-- `NovelLingo-portable.zip` — архив для передачи: `NovelLingo.exe` + `ПРОЧТИ-МЕНЯ.txt` + `CHANGELOG.md`, ~30,3 МБ.
+- `NovelLingo-portable.zip` — архив для передачи: `NovelLingo.exe` + `ПРОЧТИ-МЕНЯ.txt` + `CHANGELOG.md` + `update.json`, ~30,3 МБ.
 - `NovelLingo_2.0.2_x64-setup.exe` — NSIS-установщик, ~30,2 МБ.
 - `update.json` — локальная копия манифеста обновлений (публикуется в `ItalianCheese/novelingo`).
 - `CHANGELOG.md` — журнал обновлений (2.0.2, 2.0.1, 2.0.0, 1.5.0 и ранее) и памятка по выпуску версий.
