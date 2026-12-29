@@ -1,5 +1,5 @@
 {
-  "version": "2.0.2",
-  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.0.2/NovelLingo_2.0.2_x64-setup.exe",
-  "notes": "Обновления из коробки: адрес манифеста уже прописан. Одиночные горячие клавиши и буква Ё, история обновлений."
+  "version": "2.1.0",
+  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.1.0/NovelLingo_2.1.0_x64-setup.exe",
+  "notes": "Манга и манхва: корейский язык (PaddleOCR Korean + Tesseract kor), перевод по пузырям, вкладка «Манга» с открытием CBZ/ZIP и папок с картинками."
 }
