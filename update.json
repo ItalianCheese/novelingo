@@ -1,5 +1,5 @@
 {
-  "version": "2.1.1",
-  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.1.1/NovelLingo_2.1.1_x64-setup.exe",
-  "notes": "Живые субтитры без «фото экрана»: прозрачный click-through оверлей, видео под ним продолжает идти; остановка — повторное нажатие клавиши субтитров или пункт в трее."
+  "version": "2.1.2",
+  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.1.2/NovelLingo_2.1.2_x64-setup.exe",
+  "notes": "Живые субтитры успевают за речью на скорости 1.0x: захват только области субтитров, проверка нового кадра каждые 80–95 мс, без повторного OCR и перевода одинакового текста, карточки не мигают."
 }
