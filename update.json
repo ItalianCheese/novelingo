@@ -1,5 +1,5 @@
 {
-  "version": "2.5.0",
-  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.5.0/NovelLingo_2.5.0_x64-setup.exe",
-  "notes": "Сохранение и экспорт переведённой манги: текущая страница или все страницы в CBZ (PNG), PDF (JPEG) или папку PNG; опция добавить оригиналы; автоперевод недостающих страниц; пакетный перевод всех страниц с кэшем; качественный перевод пузырей без мусора OCR."
+  "version": "2.6.0",
+  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.6.0/NovelLingo_2.6.0_x64-setup.exe",
+  "notes": "Ручной редактор перевода манги: правка текста в карточках, повторный перевод, скрытие и добавление реплик, правки учитываются при экспорте. Горячие клавиши Ctrl+S / Ctrl+E / Ctrl+Enter / Esc / +− / ←→. Полировка панели и модальных окон."
 }

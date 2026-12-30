@@ -3321,3 +3321,67 @@ html[data-theme="light"] .drawer-backdrop { background: rgba(30, 26, 50, 0.3); }
 .comic-export-option input, .comic-export-check input { margin-top: 2px; accent-color: #7868ff; }
 .comic-export-check[hidden] { display: none !important; }
 .comic-export-note { margin: 0; }
+
+/* v2.6.0: ручной редактор перевода манги и полировка панели */
+.comic-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.comic-edit-btn .icon { width: 14px; height: 14px; }
+.comic-edit-btn.is-active { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-text); }
+.comic-toolbar .reader-tool:disabled { opacity: 0.45; cursor: default; }
+.comic-cards.is-editing { pointer-events: auto; }
+.comic-cards.is-editing .comic-card {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.16s ease, box-shadow 0.16s ease, outline-color 0.16s ease;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+}
+.comic-cards.is-editing .comic-card:hover {
+  outline-color: rgba(139, 124, 255, 0.95);
+  box-shadow: 0 0 0 4px rgba(139, 124, 255, 0.22);
+}
+.comic-edit-card { width: min(500px, 100%); }
+.comic-edit-card .lib-field textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 1.5;
+  outline: 0;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.comic-edit-card .lib-field textarea:focus { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--focus-ring); }
+.comic-edit-card .lib-modal-actions { align-items: center; }
+.comic-edit-retranslate { margin-right: auto; }
+
+.comic-placeholder {
+  border: 1.5px dashed rgba(139, 124, 255, 0.95);
+  border-radius: 10px;
+  background: rgba(16, 14, 26, 0.76);
+  color: #ece8ff;
+  overflow: hidden;
+}
+.comic-placeholder span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}

@@ -41,6 +41,17 @@
     allBtn: $('comicAllBtn'),
     allLabel: $('comicAllLabel'),
     saveBtn: $('comicSaveBtn'),
+    editBtn: $('comicEditBtn'),
+    editLabel: $('comicEditLabel'),
+    editModal: $('comicEditModal'),
+    editForm: $('comicEditForm'),
+    editSource: $('comicEditSource'),
+    editTranslation: $('comicEditTranslation'),
+    editHint: $('comicEditHint'),
+    editRetranslate: $('comicEditRetranslate'),
+    editCancel: $('comicEditCancel'),
+    editClose: $('comicEditClose'),
+    editSave: $('comicEditSave'),
     exportModal: $('comicExportModal'),
     exportForm: $('comicExportForm'),
     exportSummary: $('comicExportSummary'),
@@ -83,6 +94,7 @@
     blocks: [],
     translations: [],
     failed: new Set(),
+    hidden: new Set(),
     originalShown: false,
     cache: new Map(),
     ocrCache: new Map(),
@@ -91,6 +103,8 @@
     batchCancel: false,
     batchId: 0,
     exporting: false,
+    editMode: false,
+    editIndex: -1,
     label: '',
     error: null,
     resizeTimer: null
@@ -1145,7 +1159,8 @@
     if (!state.blocks.length) return;
     for (let i = 0; i < state.blocks.length; i++) {
       const tr = state.translations[i];
-      if (typeof tr === 'string' && tr) addComicCard(state.blocks[i], tr);
+      if (typeof tr === 'string' && tr) addComicCard(state.blocks[i], tr, i);
+      else if (state.editMode) addComicPlaceholder(state.blocks[i], i);
     }
   }
 
@@ -1182,7 +1197,7 @@
     return { text, fontFamily, background, bubble, box, ellipse, fit, cover, radius };
   }
 
-  function addComicCard(block, translation) {
+  function addComicCard(block, translation, blockIndex) {
     const model = buildComicCardModel(block, translation);
     if (!model) return;
     const { fontFamily, background, box, ellipse, fit, cover } = model;
@@ -1200,6 +1215,7 @@
 
     const card = document.createElement('div');
     card.className = 'comic-card comic-bubble';
+    if (typeof blockIndex === 'number') card.dataset.blockIndex = String(blockIndex);
     card.style.left = box.left.toFixed(2) + 'px';
     card.style.top = box.top.toFixed(2) + 'px';
     card.style.width = box.width.toFixed(2) + 'px';
@@ -1216,6 +1232,21 @@
       div.textContent = line;
       card.appendChild(div);
     }
+    els.cards.appendChild(card);
+  }
+
+  function addComicPlaceholder(block, blockIndex) {
+    const box = comicCardBox(block);
+    const card = document.createElement('div');
+    card.className = 'comic-card comic-placeholder';
+    if (typeof blockIndex === 'number') card.dataset.blockIndex = String(blockIndex);
+    card.style.left = box.left.toFixed(2) + 'px';
+    card.style.top = box.top.toFixed(2) + 'px';
+    card.style.width = box.width.toFixed(2) + 'px';
+    card.style.height = box.height.toFixed(2) + 'px';
+    const badge = document.createElement('span');
+    badge.textContent = '+ перевод';
+    card.appendChild(badge);
     els.cards.appendChild(card);
   }
 
@@ -1552,6 +1583,100 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Ручной редактор перевода на странице
+  // ---------------------------------------------------------------------------
+
+  function resetEditState() {
+    state.editMode = false;
+    state.editIndex = -1;
+    if (els.cards) els.cards.classList.remove('is-editing');
+    if (els.editModal) els.editModal.hidden = true;
+  }
+
+  function setEditMode(enabled) {
+    const value = Boolean(enabled) && state.pages.length > 0;
+    state.editMode = value;
+    if (els.cards) els.cards.classList.toggle('is-editing', value);
+    if (!value) closeEditModal();
+    renderComicCards();
+    updateToolbar();
+    if (value) {
+      toast(state.blocks.length
+        ? 'Нажмите на карточку перевода, чтобы изменить текст'
+        : 'Сначала переведите страницу — затем карточки можно будет править', 'info');
+    }
+  }
+
+  function openEditModal(index) {
+    const block = state.blocks[index];
+    if (!block || !els.editModal) return;
+    state.editIndex = index;
+    if (els.editSource) els.editSource.value = block.text || '';
+    if (els.editTranslation) els.editTranslation.value = state.translations[index] || '';
+    if (els.editHint) els.editHint.textContent = 'Текст автоматически переносится и вписывается в пузырь. Ctrl+Enter — сохранить.';
+    if (els.editRetranslate) {
+      els.editRetranslate.disabled = false;
+      const span = els.editRetranslate.querySelector('span');
+      if (span) span.textContent = 'Перевести заново';
+    }
+    els.editModal.hidden = false;
+    setTimeout(() => {
+      try {
+        const target = (els.editTranslation && els.editTranslation.value) ? els.editTranslation : els.editSource;
+        if (target) target.focus();
+      } catch (_) { /* ignore */ }
+    }, 40);
+  }
+
+  function closeEditModal() {
+    if (els.editModal) els.editModal.hidden = true;
+    state.editIndex = -1;
+  }
+
+  async function retranslateEdit() {
+    if (state.editIndex < 0) return;
+    const src = (els.editSource ? els.editSource.value : '').trim();
+    if (!src) { toast('Нет исходного текста для перевода', 'info'); return; }
+    const btn = els.editRetranslate;
+    const span = btn ? btn.querySelector('span') : null;
+    const oldLabel = span ? span.textContent : 'Перевести заново';
+    if (btn) btn.disabled = true;
+    if (span) span.textContent = 'Перевожу…';
+    try {
+      const sourceLang = state.lang === 'auto' ? 'auto' : state.lang;
+      const result = await invokeTranslate(src, sourceLang);
+      if (els.editTranslation) els.editTranslation.value = (result && result.text) || '';
+      if (els.editHint) {
+        els.editHint.textContent = (result && result.detected ? 'Определён язык: ' + result.detected + '. ' : '') + 'Ctrl+Enter — сохранить.';
+      }
+    } catch (raw) {
+      toast('Не удалось перевести: ' + friendlyError(normalizeError(raw)), 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (span) span.textContent = oldLabel;
+    }
+  }
+
+  function saveEditModal() {
+    const idx = state.editIndex;
+    if (idx >= 0 && state.blocks[idx]) {
+      const newSource = (els.editSource ? els.editSource.value : '').trim();
+      const newTranslation = (els.editTranslation ? els.editTranslation.value : '').trim();
+      if (newSource) state.blocks[idx].text = newSource;
+      state.translations[idx] = newTranslation;
+      state.failed.delete(idx);
+      if (newTranslation) state.hidden.delete(idx);
+      else state.hidden.add(idx);
+      state.translatedOnce = true;
+      savePageResult();
+      renderComicCards();
+      setStatus(newTranslation ? 'Перевод изменён' : 'Карточка скрыта — показан оригинал', 'success');
+    }
+    closeEditModal();
+    updateToolbar();
+  }
+
   function updateToolbar() {
     const hasPages = state.pages.length > 0;
     const batch = state.batchRunning;
@@ -1572,6 +1697,12 @@
     if (els.saveBtn) {
       els.saveBtn.disabled = !hasPages || busy || state.translating;
     }
+    if (els.editBtn) {
+      els.editBtn.disabled = !hasPages || busy || state.translating || (!hasAny && !state.blocks.length && !state.editMode);
+      els.editBtn.classList.toggle('is-active', state.editMode);
+      if (els.editLabel) els.editLabel.textContent = state.editMode ? 'Готово' : 'Править';
+      els.editBtn.title = (state.editMode ? 'Выйти из режима редактирования' : 'Редактировать перевод на странице') + ' (Ctrl+E)';
+    }
     if (els.langSelect) els.langSelect.disabled = busy;
     if (els.autoChk) els.autoChk.disabled = busy;
     els.originalBtn.classList.toggle('is-active', state.originalShown);
@@ -1588,10 +1719,12 @@
     const key = pageResultKey(state.index, state.lang);
     const blocks = state.blocks.slice();
     const translations = state.translations.slice();
+    const hidden = Array.from(state.hidden);
     const translated = blocks.filter((_, i) => typeof translations[i] === 'string' && translations[i]).length;
     const empty = blocks.length === 0;
-    const complete = state.failed.size === 0 && (empty || translated === blocks.length);
-    state.pageResults.set(key, { blocks, translations, failed: Array.from(state.failed), complete, empty, translated });
+    const allCovered = blocks.every((_, i) => (typeof translations[i] === 'string' && translations[i]) || state.hidden.has(i));
+    const complete = state.failed.size === 0 && (empty || allCovered);
+    state.pageResults.set(key, { blocks, translations, failed: Array.from(state.failed), hidden, complete, empty, translated });
     if (state.pageResults.size > 300) {
       const oldest = state.pageResults.keys().next().value;
       state.pageResults.delete(oldest);
@@ -1631,6 +1764,7 @@
     state.blocks = [];
     state.translations = [];
     state.failed = new Set();
+    state.hidden = new Set();
     state.originalShown = false;
     state.error = null;
     state.naturalW = 0;
@@ -1642,6 +1776,7 @@
     state.floodMarks = null;
     state.floodStamp = 0;
     state.floodQueue = null;
+    resetEditState();
     clearCards();
     els.stage.classList.remove('show-original');
   }
@@ -1657,6 +1792,7 @@
     state.blocks = [];
     state.translations = [];
     state.failed = new Set();
+    state.hidden = new Set();
     state.originalShown = false;
     state.zoom = 1;
     state.error = null;
@@ -1667,6 +1803,7 @@
     state.floodMarks = null;
     state.floodStamp = 0;
     state.floodQueue = null;
+    resetEditState();
     els.stage.classList.remove('show-original');
     clearCards();
     updateToolbar();
@@ -1693,6 +1830,7 @@
       state.blocks = saved.blocks;
       state.translations = saved.translations.slice();
       state.failed = new Set(saved.failed || []);
+      state.hidden = new Set(saved.hidden || []);
       state.translatedOnce = true;
       renderComicCards();
       updateToolbar();
@@ -1712,6 +1850,7 @@
     state.translations = [];
     state.blocks = [];
     state.failed = new Set();
+    state.hidden = new Set();
     state.originalShown = false;
     state.error = null;
     els.stage.classList.remove('show-original');
@@ -1990,6 +2129,32 @@
       else translateAllPages();
     });
     if (els.saveBtn) els.saveBtn.addEventListener('click', openExportModal);
+    if (els.editBtn) els.editBtn.addEventListener('click', () => setEditMode(!state.editMode));
+    if (els.cards) els.cards.addEventListener('click', (event) => {
+      if (!state.editMode) return;
+      const card = event.target && event.target.closest ? event.target.closest('.comic-card') : null;
+      if (!card) return;
+      const idx = Number(card.dataset.blockIndex);
+      if (Number.isFinite(idx)) openEditModal(idx);
+    });
+    if (els.editCancel) els.editCancel.addEventListener('click', closeEditModal);
+    if (els.editClose) els.editClose.addEventListener('click', closeEditModal);
+    if (els.editRetranslate) els.editRetranslate.addEventListener('click', retranslateEdit);
+    if (els.editModal) els.editModal.addEventListener('click', (event) => {
+      if (event.target === els.editModal) closeEditModal();
+    });
+    if (els.editForm) {
+      els.editForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        saveEditModal();
+      });
+      els.editForm.addEventListener('keydown', (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          saveEditModal();
+        }
+      });
+    }
     if (els.exportCancel) els.exportCancel.addEventListener('click', closeExportModal);
     if (els.exportClose) els.exportClose.addEventListener('click', closeExportModal);
     if (els.exportModal) els.exportModal.addEventListener('click', (event) => {
@@ -2025,13 +2190,41 @@
     });
     window.addEventListener('keydown', (event) => {
       if (els.pane.hidden) return;
-      if (els.exportModal && !els.exportModal.hidden && event.key === 'Escape') {
-        event.preventDefault();
-        closeExportModal();
+      // В русской раскладке event.key для Ctrl+S / Ctrl+E — «ы»/«у», поэтому
+      // ориентируемся на физическую клавишу (event.code), а key — как запасной вариант.
+      const isLetter = (letter) => {
+        const code = event.code || '';
+        if (code === 'Key' + letter.toUpperCase()) return true;
+        return String(event.key || '').toLowerCase() === letter.toLowerCase();
+      };
+      const mod = (event.ctrlKey || event.metaKey) && !event.altKey;
+      if (els.editModal && !els.editModal.hidden) {
+        if (event.key === 'Escape') { event.preventDefault(); closeEditModal(); }
+        else if (event.key === 'Enter' && mod) { event.preventDefault(); saveEditModal(); }
+        else if (mod && isLetter('s')) { event.preventDefault(); saveEditModal(); }
+        return;
+      }
+      if (els.exportModal && !els.exportModal.hidden) {
+        if (event.key === 'Escape') { event.preventDefault(); closeExportModal(); }
+        else if (mod && isLetter('s')) { event.preventDefault(); }
         return;
       }
       const tag = (event.target && event.target.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+      if (mod && !event.shiftKey && isLetter('s')) {
+        event.preventDefault();
+        if (!state.batchRunning && !state.exporting && !state.translating) openExportModal();
+        return;
+      }
+      if (mod && !event.shiftKey && isLetter('e')) {
+        event.preventDefault();
+        if (!typing && els.editBtn && !els.editBtn.disabled) els.editBtn.click();
+        return;
+      }
+      if (typing) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === '+' || event.key === '=') { event.preventDefault(); els.zoomInBtn.click(); return; }
+      if (event.key === '-' || event.key === '_') { event.preventDefault(); els.zoomOutBtn.click(); return; }
       if (event.key === 'ArrowLeft' && !els.prevBtn.disabled) { event.preventDefault(); els.prevBtn.click(); }
       else if (event.key === 'ArrowRight' && !els.nextBtn.disabled) { event.preventDefault(); els.nextBtn.click(); }
     });

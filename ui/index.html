@@ -85,7 +85,7 @@
           </svg>
         </span>
         <span class="brand-name" data-tauri-drag-region>NovelLingo</span>
-        <span class="brand-badge" data-tauri-drag-region>2.5.0</span>
+        <span class="brand-badge" data-tauri-drag-region>2.6.0</span>
       </div>
 
       <div class="titlebar-right">
@@ -626,12 +626,13 @@
             </label>
             <button class="btn-primary-soft comic-translate-btn" id="comicTranslateBtn" type="button"><svg class="icon"><use href="#i-sparkles"/></svg><span id="comicTranslateLabel">Перевести страницу</span></button>
             <button class="reader-tool comic-all-btn" id="comicAllBtn" type="button" title="Перевести все страницы подряд"><svg class="icon"><use href="#i-layers"/></svg><span id="comicAllLabel">Перевести всё</span></button>
-            <button class="reader-tool comic-save-btn" id="comicSaveBtn" type="button" title="Сохранить переведённые страницы"><svg class="icon"><use href="#i-download"/></svg><span>Сохранить</span></button>
+            <button class="reader-tool comic-save-btn" id="comicSaveBtn" type="button" title="Сохранить переведённые страницы (Ctrl+S)"><svg class="icon"><use href="#i-download"/></svg><span>Сохранить</span></button>
+            <button class="reader-tool comic-edit-btn" id="comicEditBtn" type="button" title="Редактировать перевод на странице (Ctrl+E)"><svg class="icon"><use href="#i-pen"/></svg><span id="comicEditLabel">Править</span></button>
             <button class="reader-tool" id="comicOriginalBtn" type="button" title="Показать оригинал без перевода">Оригинал</button>
-            <div class="comic-zoom" title="Масштаб страницы">
-              <button class="reader-tool" id="comicZoomOutBtn" type="button" title="Уменьшить" aria-label="Уменьшить">−</button>
+            <div class="comic-zoom" title="Масштаб страницы: + / −">
+              <button class="reader-tool" id="comicZoomOutBtn" type="button" title="Уменьшить (−)" aria-label="Уменьшить">−</button>
               <span id="comicZoomLabel">100%</span>
-              <button class="reader-tool" id="comicZoomInBtn" type="button" title="Увеличить" aria-label="Увеличить">+</button>
+              <button class="reader-tool" id="comicZoomInBtn" type="button" title="Увеличить (+)" aria-label="Увеличить">+</button>
             </div>
             <span class="comic-status" id="comicStatus"></span>
           </div>
@@ -870,7 +871,7 @@
       <section class="setting-card setting-about">
         <div class="setting-head">
           <span class="setting-icon"><svg class="icon"><use href="#i-info"/></svg></span>
-          <div><strong>NovelLingo 2.5.0</strong><small>OCR локально · перевод Google Translate · кэш переводов · озвучка · FTS5-поиск · библиотека SQLite · манга и манхва · бесплатно</small></div>
+          <div><strong>NovelLingo 2.6.0</strong><small>OCR локально · перевод Google Translate · кэш переводов · манга: редактор и экспорт · озвучка · FTS5-поиск · библиотека SQLite · бесплатно</small></div>
         </div>
         <p class="setting-hint">Скриншот и распознавание остаются на этом компьютере. Во внешний сервис отправляется только распознанный текст. История, настройки и библиотека хранятся локально.</p>
       </section>
@@ -923,6 +924,33 @@
       <div class="lib-modal-actions">
         <button class="soft-btn" id="comicExportCancel" type="button">Отмена</button>
         <button class="btn-primary-soft" id="comicExportConfirm" type="submit"><svg class="icon"><use href="#i-download"/></svg><span>Сохранить</span></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Редактор перевода манги -->
+  <div class="lib-modal" id="comicEditModal" hidden role="dialog" aria-modal="true" aria-labelledby="comicEditTitle">
+    <form class="lib-modal-card comic-edit-card" id="comicEditForm">
+      <div class="lib-modal-head">
+        <div>
+          <div class="eyebrow eyebrow-small"><span class="eyebrow-dot"></span>Редактор</div>
+          <h3 id="comicEditTitle">Редактировать перевод</h3>
+        </div>
+        <button class="icon-btn" id="comicEditClose" type="button" title="Закрыть" aria-label="Закрыть">
+          <svg class="icon"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <label class="lib-field">Оригинал (распознанный текст)
+        <textarea id="comicEditSource" rows="3" spellcheck="false"></textarea>
+      </label>
+      <label class="lib-field">Перевод
+        <textarea id="comicEditTranslation" rows="4" spellcheck="false"></textarea>
+      </label>
+      <p class="setting-hint" id="comicEditHint">Текст автоматически переносится и вписывается в пузырь. Ctrl+Enter — сохранить.</p>
+      <div class="lib-modal-actions">
+        <button class="soft-btn comic-edit-retranslate" id="comicEditRetranslate" type="button"><svg class="icon"><use href="#i-translate"/></svg><span>Перевести заново</span></button>
+        <button class="soft-btn" id="comicEditCancel" type="button">Отмена</button>
+        <button class="btn-primary-soft" id="comicEditSave" type="submit"><svg class="icon"><use href="#i-check"/></svg><span>Сохранить</span></button>
       </div>
     </form>
   </div>
