@@ -69,6 +69,7 @@
     failed: new Set(),
     originalShown: false,
     cache: new Map(),
+    ocrCache: new Map(),
     error: null,
     resizeTimer: null
   };
@@ -894,9 +895,23 @@
     updateToolbar();
 
     try {
-      const ev = await recognizePage(els.img, state.lang, token, (text) => {
-        if (token === state.token) setStatus(text, '');
-      });
+      const page = state.pages[state.index];
+      const ocrKey = (page && page.url ? page.url : ('#' + state.index)) + '\u0000' + state.lang;
+      let ev = state.ocrCache.get(ocrKey);
+      if (!ev) {
+        const recognized = await recognizePage(els.img, state.lang, token, (text) => {
+          if (token === state.token) setStatus(text, '');
+        });
+        ev = { blocks: recognized.blocks || [], translateSource: recognized.translateSource || '', kind: recognized.kind || '' };
+        if (token !== state.token) return;
+        state.ocrCache.set(ocrKey, ev);
+        if (state.ocrCache.size > 120) {
+          const oldest = state.ocrCache.keys().next().value;
+          state.ocrCache.delete(oldest);
+        }
+      } else if (token === state.token) {
+        setStatus('Страница уже распознана — беру текст из кэша OCR', '');
+      }
       if (token !== state.token) return;
       state.blocks = ev.blocks || [];
       state.translations = new Array(state.blocks.length);
@@ -1007,6 +1022,7 @@
     resetForNewComic();
     state.pages = pages;
     state.cache = new Map();
+    state.ocrCache = new Map();
     els.empty.hidden = true;
     els.reader.hidden = false;
     els.img.removeAttribute('src');
