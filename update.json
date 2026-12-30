@@ -1,5 +1,5 @@
 {
-  "version": "2.3.0",
-  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.3.0/NovelLingo_2.3.0_x64-setup.exe",
-  "notes": "Озвучка перевода и главы (TTS), поиск по библиотеке на SQLite FTS5, JPEG-кадры для быстрых живых субтитров, межстрочный интервал в читалке, перетаскивание картинок и CBZ в мангу, исправленная иконка трея."
+  "version": "2.3.1",
+  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.3.1/NovelLingo_2.3.1_x64-setup.exe",
+  "notes": "Быстрая прокрутка настроек: убраны тяжёлые backdrop-filter-размытия и анимация фоновых пятен, панель настроек стала компактнее и шире, колесо мыши прокручивает её в ~1.75 раза быстрее."
 }

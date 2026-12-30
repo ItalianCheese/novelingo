@@ -3212,3 +3212,52 @@ html[data-theme="light"] .reader-select { color-scheme: light; }
 
 /* v2.3.0: активная озвучка */
 #ttsBtn.is-speaking { color: var(--accent-2, #ff6f91); }
+
+/* ==========================================================================
+   v2.3.1: производительность прокрутки и компактные настройки
+   ========================================================================== */
+
+/* Анимированные blur(110px)-пятна сильно грузили WebView2 — заменяем на статичные градиенты. */
+.aurora {
+  filter: none !important;
+  animation: none !important;
+  will-change: auto !important;
+}
+
+/* Убираем дорогой backdrop-filter у выдвижной панели и затемнения. */
+.drawer {
+  width: 436px;
+  background: #141223;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  contain: layout paint;
+}
+html[data-theme="light"] .drawer { background: #f7f4fb; }
+.drawer-backdrop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: rgba(3, 5, 12, 0.55);
+}
+html[data-theme="light"] .drawer-backdrop { background: rgba(30, 26, 50, 0.3); }
+
+#settingsDrawer .settings-body {
+  gap: 8px;
+  padding: 10px 12px 14px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  contain: content;
+}
+#settingsDrawer .setting-card {
+  padding: 12px 13px 11px;
+  gap: 8px;
+  border-radius: 14px;
+}
+#settingsDrawer .setting-hint { line-height: 1.45; }
+#settingsDrawer .hotkey-list { gap: 5px; }
+#settingsDrawer .hotkey-row { padding: 7px 8px 7px 10px; }
+#settingsDrawer .hotkey-recorder { height: 30px; }
+#settingsDrawer .hotkey-copy small { line-height: 1.25; }
+.panel, .screen-options, .mode-tabs {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

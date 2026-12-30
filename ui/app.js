@@ -2507,6 +2507,18 @@
       applyCardFont(button.dataset.cardFont, true);
     });
 
+    // Ускоренная прокрутка длинной панели настроек: одно колесо — ~1.75 обычного шага.
+    const settingsBody = els.settingsDrawer ? els.settingsDrawer.querySelector('.settings-body') : null;
+    if (settingsBody) {
+      settingsBody.addEventListener('wheel', (event) => {
+        if (event.ctrlKey) return;
+        event.preventDefault();
+        const delta = event.deltaMode === 1 ? event.deltaY * 32 : event.deltaY;
+        const speed = Math.abs(delta) >= 40 ? 1.75 : 1.0;
+        settingsBody.scrollTop += delta * speed;
+      }, { passive: false });
+    }
+
     // Запись горячих клавиш в настройках
     document.querySelectorAll('.hotkey-recorder').forEach((button) => {
       button.addEventListener('click', () => startRecording(button.dataset.action));
