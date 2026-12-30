@@ -26,6 +26,7 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H16"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.6"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.8 7.8 0 0 1 0 10.8"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.8L12 15.3l4.5-4.5M5 19.5h14"/></symbol>
     <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="4" rx="1.4"/><path d="M8 5.5H6.5A2.5 2.5 0 0 0 4 8v10.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V8a2.5 2.5 0 0 0-2.5-2.5H16"/><path d="M8.5 12h7M8.5 16h4.5"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19M9 13h6M9 17h4"/></symbol>
@@ -84,7 +85,7 @@
           </svg>
         </span>
         <span class="brand-name" data-tauri-drag-region>NovelLingo</span>
-        <span class="brand-badge" data-tauri-drag-region>2.4.0</span>
+        <span class="brand-badge" data-tauri-drag-region>2.5.0</span>
       </div>
 
       <div class="titlebar-right">
@@ -624,6 +625,8 @@
               <span>Авто</span>
             </label>
             <button class="btn-primary-soft comic-translate-btn" id="comicTranslateBtn" type="button"><svg class="icon"><use href="#i-sparkles"/></svg><span id="comicTranslateLabel">Перевести страницу</span></button>
+            <button class="reader-tool comic-all-btn" id="comicAllBtn" type="button" title="Перевести все страницы подряд"><svg class="icon"><use href="#i-layers"/></svg><span id="comicAllLabel">Перевести всё</span></button>
+            <button class="reader-tool comic-save-btn" id="comicSaveBtn" type="button" title="Сохранить переведённые страницы"><svg class="icon"><use href="#i-download"/></svg><span>Сохранить</span></button>
             <button class="reader-tool" id="comicOriginalBtn" type="button" title="Показать оригинал без перевода">Оригинал</button>
             <div class="comic-zoom" title="Масштаб страницы">
               <button class="reader-tool" id="comicZoomOutBtn" type="button" title="Уменьшить" aria-label="Уменьшить">−</button>
@@ -867,7 +870,7 @@
       <section class="setting-card setting-about">
         <div class="setting-head">
           <span class="setting-icon"><svg class="icon"><use href="#i-info"/></svg></span>
-          <div><strong>NovelLingo 2.4.0</strong><small>OCR локально · перевод Google Translate · кэш переводов · озвучка · FTS5-поиск · библиотека SQLite · манга и манхва · бесплатно</small></div>
+          <div><strong>NovelLingo 2.5.0</strong><small>OCR локально · перевод Google Translate · кэш переводов · озвучка · FTS5-поиск · библиотека SQLite · манга и манхва · бесплатно</small></div>
         </div>
         <p class="setting-hint">Скриншот и распознавание остаются на этом компьютере. Во внешний сервис отправляется только распознанный текст. История, настройки и библиотека хранятся локально.</p>
       </section>
@@ -888,6 +891,40 @@
       </div>
       <div class="changelog-body" id="changelogBody"></div>
     </div>
+  </div>
+
+  <!-- Экспорт перевода манги -->
+  <div class="lib-modal" id="comicExportModal" hidden role="dialog" aria-modal="true" aria-labelledby="comicExportTitle">
+    <form class="lib-modal-card comic-export-card" id="comicExportForm">
+      <div class="lib-modal-head">
+        <div>
+          <div class="eyebrow eyebrow-small"><span class="eyebrow-dot"></span>Экспорт</div>
+          <h3 id="comicExportTitle">Сохранить перевод манги</h3>
+        </div>
+        <button class="icon-btn" id="comicExportClose" type="button" title="Закрыть" aria-label="Закрыть">
+          <svg class="icon"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <p class="setting-hint" id="comicExportSummary"></p>
+      <div class="comic-export-group">
+        <span class="comic-export-label">Что сохранить</span>
+        <label class="comic-export-option"><input type="radio" name="comicExportScope" value="all" checked><span>Все страницы <small id="comicExportAllHint"></small></span></label>
+        <label class="comic-export-option"><input type="radio" name="comicExportScope" value="current"><span>Текущая страница <small id="comicExportCurrentHint"></small></span></label>
+      </div>
+      <div class="comic-export-group">
+        <span class="comic-export-label">Формат</span>
+        <label class="comic-export-option"><input type="radio" name="comicExportFormat" value="cbz" checked><span>CBZ-архив <small>PNG-страницы, открывается в любом ридере</small></span></label>
+        <label class="comic-export-option"><input type="radio" name="comicExportFormat" value="pdf"><span>PDF <small>один файл, JPEG-страницы</small></span></label>
+        <label class="comic-export-option"><input type="radio" name="comicExportFormat" value="png"><span>Папка с PNG <small>отдельные файлы в «Загрузках»</small></span></label>
+      </div>
+      <label class="comic-export-check" id="comicExportOriginalsRow"><input type="checkbox" id="comicExportOriginals"><span>Добавить оригинальные страницы</span></label>
+      <label class="comic-export-check" id="comicExportTranslateRow"><input type="checkbox" id="comicExportTranslateMissing" checked><span>Сначала перевести недостающие страницы</span></label>
+      <p class="setting-hint comic-export-note" id="comicExportNote"></p>
+      <div class="lib-modal-actions">
+        <button class="soft-btn" id="comicExportCancel" type="button">Отмена</button>
+        <button class="btn-primary-soft" id="comicExportConfirm" type="submit"><svg class="icon"><use href="#i-download"/></svg><span>Сохранить</span></button>
+      </div>
+    </form>
   </div>
 
   <!-- Уведомления -->

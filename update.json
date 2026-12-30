@@ -1,5 +1,5 @@
 {
-  "version": "2.4.0",
-  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.4.0/NovelLingo_2.4.0_x64-setup.exe",
-  "notes": "Перевод манги в стиле BallonsTranslator: пузырь очищается цветом фона и в него вписывается перевод, умная группировка строк, авто-подбор шрифта и переносов, без тёмных карточек и наложений."
+  "version": "2.5.0",
+  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.5.0/NovelLingo_2.5.0_x64-setup.exe",
+  "notes": "Сохранение и экспорт переведённой манги: текущая страница или все страницы в CBZ (PNG), PDF (JPEG) или папку PNG; опция добавить оригиналы; автоперевод недостающих страниц; пакетный перевод всех страниц с кэшем; качественный перевод пузырей без мусора OCR."
 }

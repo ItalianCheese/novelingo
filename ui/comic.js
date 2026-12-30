@@ -38,6 +38,22 @@
     autoChk: $('comicAutoChk'),
     translateBtn: $('comicTranslateBtn'),
     translateLabel: $('comicTranslateLabel'),
+    allBtn: $('comicAllBtn'),
+    allLabel: $('comicAllLabel'),
+    saveBtn: $('comicSaveBtn'),
+    exportModal: $('comicExportModal'),
+    exportForm: $('comicExportForm'),
+    exportSummary: $('comicExportSummary'),
+    exportAllHint: $('comicExportAllHint'),
+    exportCurrentHint: $('comicExportCurrentHint'),
+    exportOriginalsRow: $('comicExportOriginalsRow'),
+    exportOriginals: $('comicExportOriginals'),
+    exportTranslateRow: $('comicExportTranslateRow'),
+    exportTranslateMissing: $('comicExportTranslateMissing'),
+    exportNote: $('comicExportNote'),
+    exportCancel: $('comicExportCancel'),
+    exportClose: $('comicExportClose'),
+    exportConfirm: $('comicExportConfirm'),
     originalBtn: $('comicOriginalBtn'),
     zoomOutBtn: $('comicZoomOutBtn'),
     zoomInBtn: $('comicZoomInBtn'),
@@ -70,6 +86,12 @@
     originalShown: false,
     cache: new Map(),
     ocrCache: new Map(),
+    pageResults: new Map(),
+    batchRunning: false,
+    batchCancel: false,
+    batchId: 0,
+    exporting: false,
+    label: '',
     error: null,
     resizeTimer: null
   };
@@ -83,8 +105,8 @@
     }
   };
 
-  function toast(message, type) {
-    window.dispatchEvent(new CustomEvent('novelingo:toast', { detail: { message, type: type || 'info' } }));
+  function toast(message, type, action) {
+    window.dispatchEvent(new CustomEvent('novelingo:toast', { detail: { message, type: type || 'info', action: action || null } }));
   }
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
@@ -228,6 +250,16 @@
       const conf = cluster.reduce((sum, w) => sum + w.conf, 0) / cluster.length;
       text = isCjk ? cleanCjkText(text) : text.replace(/\s+/g, ' ').trim();
       if (!text || conf < 20) return;
+      const meaningful = countMeaningful(text);
+      if (!isCjk) {
+        // Мусорные «строки» на волосах/одежде обычно короткие и низкоуверенные.
+        if (conf < 30) return;
+        if (conf < 80 && meaningful <= 4) return;
+        if (pass === 'eng+spa') {
+          // Tesseract часто путает заглавную I с вертикальной чертой.
+          text = text.replace(/\|/g, 'I').replace(/\s+/g, ' ').trim();
+        }
+      }
       const wx = Math.min.apply(null, geom.map((g) => g.x));
       const wy = Math.min.apply(null, geom.map((g) => g.y));
       const wr = Math.max.apply(null, geom.map((g) => g.x + g.w));
@@ -997,10 +1029,21 @@
     if (bx0 > block.x + block.w * 0.1 || by0 > block.y + block.h * 0.15
       || bx1 < block.x + block.w * 0.9 || by1 < block.y + block.h * 0.85) return null;
     const fillRatio = count / Math.max(1, rw * rh);
-    // Эллипс/овал пузыря имеет коэффициент заполнения bbox около 0.785,
-    // прямоугольная рамка нарратива — ближе к 0.95+. Текст сам впишется в овал.
+    // Форму определяем по углам области: у прямоугольной рамки нарратива
+    // углы залиты фоном, у овального пузыря — нет (там фон страницы/контур).
+    const inset = Math.max(2, Math.min(6, Math.round(Math.min(rw, rh) * 0.05)));
+    const cornerPts = [
+      [minX + inset, minY + inset], [maxX - inset, minY + inset],
+      [minX + inset, maxY - inset], [maxX - inset, maxY - inset]
+    ];
+    let cornersMarked = 0;
+    for (const [x, y] of cornerPts) {
+      const idx = Math.max(0, Math.min(H - 1, y)) * W + Math.max(0, Math.min(W - 1, x));
+      if (marks[idx] === stamp) cornersMarked += 1;
+    }
+    const rectangular = cornersMarked >= 3;
     const aspect = width / Math.max(1, height);
-    const ellipse = fillRatio < 0.89 && aspect > 0.4 && aspect < 2.5;
+    const ellipse = !rectangular && fillRatio < 0.92 && aspect > 0.4 && aspect < 2.5;
     return { left: Math.max(1, bx0), top: Math.max(1, by0), width: Math.min(state.naturalW - 2, width), height: Math.min(state.naturalH - 2, height), ellipse };
   }
 
@@ -1106,9 +1149,9 @@
     }
   }
 
-  function addComicCard(block, translation) {
+  function buildComicCardModel(block, translation) {
     const text = String(translation || '').trim();
-    if (!text) return;
+    if (!text) return null;
     let serif = false;
     try { serif = (localStorage.getItem('novelingo.cardFont') || 'sans') === 'serif'; } catch (_) { /* ignore */ }
     const fontFamily = serif ? 'Georgia, "Times New Roman", serif' : '"Segoe UI", Arial, sans-serif';
@@ -1122,6 +1165,39 @@
       ? fitComicText(text, fontFamily, Math.max(8, box.width * (ellipse ? 0.7 : 0.86)), Math.max(8, box.height * (ellipse ? 0.68 : 0.82)))
       : fitComicText(text, fontFamily, Math.max(8, box.width - 4), Math.max(8, box.height - 2));
 
+    // Дополнительная заплатка ровно по текстовому блоку: даже если пузырь овальный
+    // и оригинальные буквы заходили в его боковые части, они будут полностью закрыты.
+    let cover = null;
+    if (bubble) {
+      const coverPad = Math.max(3, Math.min(10, (block.lineHeight || 12) * 0.38));
+      const cl = Math.max(1, block.x - coverPad), ct = Math.max(1, block.y - coverPad);
+      const cr = Math.min(state.naturalW - 1, block.x + block.w + coverPad);
+      const cb = Math.min(state.naturalH - 1, block.y + block.h + coverPad);
+      cover = {
+        left: cl, top: ct, width: Math.max(4, cr - cl), height: Math.max(4, cb - ct),
+        radius: Math.round(Math.min(cr - cl, cb - ct) * 0.28)
+      };
+    }
+    const radius = ellipse ? 0 : Math.round(Math.min(box.height * 0.42, Math.max(4, Math.min(box.width, box.height) * (bubble ? 0.22 : 0.4))));
+    return { text, fontFamily, background, bubble, box, ellipse, fit, cover, radius };
+  }
+
+  function addComicCard(block, translation) {
+    const model = buildComicCardModel(block, translation);
+    if (!model) return;
+    const { fontFamily, background, box, ellipse, fit, cover } = model;
+    if (cover) {
+      const patch = document.createElement('div');
+      patch.className = 'comic-patch';
+      patch.style.left = cover.left.toFixed(2) + 'px';
+      patch.style.top = cover.top.toFixed(2) + 'px';
+      patch.style.width = cover.width.toFixed(2) + 'px';
+      patch.style.height = cover.height.toFixed(2) + 'px';
+      patch.style.background = background.fill;
+      patch.style.borderRadius = cover.radius + 'px';
+      els.cards.appendChild(patch);
+    }
+
     const card = document.createElement('div');
     card.className = 'comic-card comic-bubble';
     card.style.left = box.left.toFixed(2) + 'px';
@@ -1134,7 +1210,7 @@
     card.style.background = background.fill;
     card.style.color = background.text;
     if (background.dark) card.style.textShadow = '0 1px 2px rgba(0,0,0,0.5)';
-    card.style.borderRadius = ellipse ? '50%' : Math.round(Math.min(box.height * 0.42, Math.max(4, Math.min(box.width, box.height) * (bubble ? 0.22 : 0.4)))) + 'px';
+    card.style.borderRadius = ellipse ? '50%' : model.radius + 'px';
     for (const line of fit.lines) {
       const div = document.createElement('div');
       div.textContent = line;
@@ -1143,17 +1219,394 @@
     els.cards.appendChild(card);
   }
 
+  // ---------------------------------------------------------------------------
+  // Экспорт переведённых страниц: PNG / CBZ / PDF
+  // ---------------------------------------------------------------------------
+
+  function fillRoundedPath(ctx, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawComicCardModel(ctx, model) {
+    const { background, box, ellipse, fit, cover, radius } = model;
+    ctx.save();
+    ctx.fillStyle = background.fill;
+    if (cover) fillRoundedPath(ctx, cover.left, cover.top, cover.width, cover.height, cover.radius);
+    if (ellipse) {
+      ctx.beginPath();
+      ctx.ellipse(box.left + box.width / 2, box.top + box.height / 2, box.width / 2, box.height / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      fillRoundedPath(ctx, box.left, box.top, box.width, box.height, radius);
+    }
+    ctx.fillStyle = background.text;
+    ctx.font = '700 ' + fit.fontSize.toFixed(2) + 'px ' + model.fontFamily;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (background.dark) {
+      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowBlur = 2;
+      ctx.shadowOffsetY = 1;
+    }
+    const totalH = fit.lines.length * fit.lineHeight;
+    let y = box.top + box.height / 2 - totalH / 2 + fit.lineHeight / 2;
+    const cx = box.left + box.width / 2;
+    for (const line of fit.lines) {
+      ctx.fillText(line, cx, y);
+      y += fit.lineHeight;
+    }
+    ctx.restore();
+  }
+
+  function canvasToBlob(canvas, mime, quality) {
+    return new Promise((resolve, reject) => {
+      try {
+        canvas.toBlob((blob) => { if (blob) resolve(blob); else reject(new Error('Не удалось подготовить изображение.')); }, mime, quality);
+      } catch (error) { reject(error); }
+    });
+  }
+
+  async function bakeCurrentPage(mime, quality) {
+    const w = state.naturalW, h = state.naturalH;
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(els.img, 0, 0, w, h);
+    for (let i = 0; i < state.blocks.length; i++) {
+      const tr = state.translations[i];
+      if (typeof tr !== 'string' || !tr) continue;
+      const model = buildComicCardModel(state.blocks[i], tr);
+      if (model) drawComicCardModel(ctx, model);
+    }
+    const blob = await canvasToBlob(canvas, mime, quality);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    canvas.width = 0; canvas.height = 0;
+    return bytes;
+  }
+
+  async function bakeOriginalPage(mime, quality) {
+    const w = state.naturalW, h = state.naturalH;
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(els.img, 0, 0, w, h);
+    const blob = await canvasToBlob(canvas, mime, quality);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    canvas.width = 0; canvas.height = 0;
+    return bytes;
+  }
+
+  function bytesToBase64(bytes) {
+    const parts = [];
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      const sub = bytes.subarray(i, Math.min(bytes.length, i + chunk));
+      parts.push(String.fromCharCode.apply(null, sub));
+    }
+    return btoa(parts.join(''));
+  }
+
+  function buildPdf(pages) {
+    const encoder = new TextEncoder();
+    const chunks = [];
+    let total = 0;
+    const pushStr = (s) => { const b = encoder.encode(s); chunks.push(b); total += b.length; };
+    const pushBytes = (b) => { chunks.push(b); total += b.length; };
+    pushStr('%PDF-1.4\n');
+    const offsets = [0];
+    const objectCount = 2 + pages.length * 3;
+    const addObject = (num, parts) => {
+      offsets[num] = total;
+      pushStr(num + ' 0 obj\n');
+      for (const part of parts) { if (typeof part === 'string') pushStr(part); else pushBytes(part); }
+      pushStr('\nendobj\n');
+    };
+    const kids = pages.map((_, i) => (3 + i * 3) + ' 0 R').join(' ');
+    addObject(1, ['<< /Type /Catalog /Pages 2 0 R >>']);
+    addObject(2, ['<< /Type /Pages /Kids [' + kids + '] /Count ' + pages.length + ' >>']);
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      const w = Math.max(1, Math.round(p.width)), h = Math.max(1, Math.round(p.height));
+      const pageNum = 3 + i * 3, contentNum = pageNum + 1, imgNum = pageNum + 2;
+      addObject(pageNum, ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 ' + imgNum + ' 0 R >> >> /Contents ' + contentNum + ' 0 R >>']);
+      const content = 'q\n' + w + ' 0 0 ' + h + ' 0 0 cm\n/Im0 Do\nQ\n';
+      addObject(contentNum, ['<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream']);
+      addObject(imgNum, ['<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + (p.bytes.length + 1) + ' >>\nstream\n', p.bytes, '\nendstream']);
+    }
+    const xrefOffset = total;
+    let xref = 'xref\n0 ' + (objectCount + 1) + '\n0000000000 65535 f \n';
+    for (let i = 1; i <= objectCount; i++) xref += String(offsets[i] || 0).padStart(10, '0') + ' 00000 n \n';
+    pushStr(xref);
+    pushStr('trailer\n<< /Size ' + (objectCount + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n');
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (const c of chunks) { out.set(c, pos); pos += c.length; }
+    return out;
+  }
+
+  function exportBaseName() {
+    let label = String(state.label || 'манга').replace(/\.(cbz|zip)$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!label) label = 'манга';
+    const d = new Date();
+    const pad = (v) => String(v).padStart(2, '0');
+    return 'NovelLingo-манга-' + label + '-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  function revealSavedPath(path) {
+    if (!IS_TAURI || !path) return;
+    TAURI.core.invoke('reveal_path', { path }).catch(() => {});
+  }
+
+  function exportScope() {
+    if (!els.exportForm) return 'all';
+    const checked = els.exportForm.querySelector('input[name="comicExportScope"]:checked');
+    return checked ? checked.value : 'all';
+  }
+
+  function exportFormat() {
+    if (!els.exportForm) return 'cbz';
+    const checked = els.exportForm.querySelector('input[name="comicExportFormat"]:checked');
+    return checked ? checked.value : 'cbz';
+  }
+
+  function updateExportModal() {
+    if (!els.exportModal || els.exportModal.hidden) return;
+    const scope = exportScope();
+    const format = exportFormat();
+    const total = state.pages.length;
+    const complete = countCompletePages();
+    const curIdx = state.index;
+    const curSaved = state.pageResults.get(pageResultKey(curIdx, state.lang));
+    const curComplete = isPageComplete(curIdx, state.lang);
+    const curCount = curSaved ? (curSaved.translated || 0) : 0;
+    els.exportSummary.textContent = 'Готово страниц: ' + complete + ' из ' + total + ' · текущая: ' + (curIdx + 1)
+      + (curComplete ? (curSaved && curSaved.empty ? ' (текста нет)' : ' (переведена)') : ' (не переведена)');
+    if (els.exportAllHint) els.exportAllHint.textContent = '· готово ' + complete + ' из ' + total;
+    if (els.exportCurrentHint) els.exportCurrentHint.textContent = curComplete ? '· переведена' : '· ещё не переведена';
+    if (els.exportOriginalsRow) els.exportOriginalsRow.hidden = scope === 'current';
+    const needTranslate = scope === 'current' ? !curComplete : complete < total;
+    if (els.exportTranslateRow) {
+      els.exportTranslateRow.hidden = !needTranslate;
+      if (els.exportTranslateMissing) els.exportTranslateMissing.disabled = !needTranslate;
+    }
+    if (els.exportNote) {
+      let note = format === 'png'
+        ? (scope === 'current' ? 'Текущая страница будет сохранена в «Загрузки» как PNG.' : 'Все страницы будут сохранены в новую папку в «Загрузках».')
+        : format === 'cbz'
+          ? (scope === 'current' ? 'Текущая страница будет сохранена как CBZ-архив в «Загрузках».' : 'Готовые страницы будут упакованы в CBZ-архив в «Загрузках».')
+          : 'PDF-файл будет сохранён в «Загрузках» (JPEG-страницы высокого качества).';
+      if (scope === 'all' && complete < total) {
+        note += els.exportTranslateMissing && els.exportTranslateMissing.checked
+          ? ' Недостающие страницы будут сначала переведены.'
+          : ' Будут сохранены только уже переведённые страницы.';
+      }
+      els.exportNote.textContent = note;
+    }
+  }
+
+  function openExportModal() {
+    if (!els.exportModal || !state.pages.length || state.exporting || state.batchRunning || state.translating) return;
+    const form = els.exportForm;
+    if (form) {
+      const all = form.querySelector('input[name="comicExportScope"][value="all"]');
+      const cbz = form.querySelector('input[name="comicExportFormat"][value="cbz"]');
+      if (all) all.checked = true;
+      if (cbz) cbz.checked = true;
+    }
+    if (els.exportOriginals) els.exportOriginals.checked = false;
+    if (els.exportTranslateMissing) els.exportTranslateMissing.checked = true;
+    els.exportModal.hidden = false;
+    updateExportModal();
+  }
+
+  function closeExportModal() {
+    if (els.exportModal) els.exportModal.hidden = true;
+  }
+
+  async function performExport(options) {
+    if (!state.pages.length || state.exporting) return;
+    const { scope, format, includeOriginals, translateMissing } = options;
+    const originalIndex = state.index;
+    const total = state.pages.length;
+    state.exporting = true;
+    updateToolbar();
+    let finalStatus = '';
+    let finalKind = 'success';
+    try {
+      if (scope === 'current') {
+        if (!isPageComplete(state.index, state.lang)) {
+          if (!translateMissing) throw new Error('Текущая страница ещё не переведена.');
+          setStatus('Перевожу текущую страницу перед сохранением…', '');
+          await translatePage();
+          if (!isPageComplete(state.index, state.lang)) throw new Error('Не удалось перевести текущую страницу.');
+        }
+      } else if (translateMissing) {
+        const hasMissing = state.pages.some((_, i) => !isPageComplete(i, state.lang));
+        if (hasMissing) {
+          setStatus('Перевожу недостающие страницы перед сохранением…', '');
+          const result = await translateAllPages();
+          if (result && result.cancelled) throw new Error('Сохранение отменено.');
+        }
+      }
+      let indices = scope === 'current' ? [originalIndex] : Array.from({ length: total }, (_, i) => i);
+      indices = indices.filter((i) => isPageComplete(i, state.lang));
+      if (!indices.length) throw new Error('Нет переведённых страниц для сохранения.');
+      const skipped = scope === 'all' ? total - indices.length : 0;
+      const pdfMode = format === 'pdf';
+      const mime = pdfMode ? 'image/jpeg' : 'image/png';
+      const quality = pdfMode ? 0.92 : undefined;
+      const pagesData = [];
+      for (let n = 0; n < indices.length; n++) {
+        const idx = indices[n];
+        setStatus('Сохраняю страницы: ' + (n + 1) + ' / ' + indices.length + '…', '');
+        await loadPage(idx, { auto: false });
+        if (state.index !== idx) continue;
+        const translated = await bakeCurrentPage(mime, quality);
+        let original = null;
+        if (scope === 'all' && includeOriginals) original = await bakeOriginalPage(mime, quality);
+        pagesData.push({ index: idx, translated, original, width: state.naturalW, height: state.naturalH });
+      }
+      if (!pagesData.length) throw new Error('Не удалось подготовить страницы для сохранения.');
+      const baseName = exportBaseName();
+      const pad3 = (n) => String(n).padStart(3, '0');
+      const showSaved = (message) => {
+        finalStatus = message;
+        finalKind = 'success';
+        setStatus(message, 'success');
+        toast(message + (skipped ? ' · пропущено страниц: ' + skipped : ''), 'success', {
+          label: 'Показать', onClick: () => revealSavedPath(savedPath)
+        });
+      };
+      let savedPath = '';
+      const bytes = (arr) => bytesToBase64(arr);
+      if (scope === 'current') {
+        const item = pagesData[0];
+        const pageTag = 'стр-' + (item.index + 1);
+        if (format === 'png') {
+          savedPath = await TAURI.core.invoke('save_export', { content: bytes(item.translated), filename: baseName + '-' + pageTag + '.png', encoding: 'base64' });
+        } else if (format === 'cbz') {
+          if (!ff || !ff.zipSync) throw new Error('Модуль упаковки ZIP не загружен.');
+          const zip = ff.zipSync({ ['page-' + pad3(item.index + 1) + '.png']: [item.translated, { level: 0 }] }, { level: 0 });
+          savedPath = await TAURI.core.invoke('save_export', { content: bytes(zip), filename: baseName + '-' + pageTag + '.cbz', encoding: 'base64' });
+        } else {
+          const pdf = buildPdf([{ bytes: item.translated, width: item.width, height: item.height }]);
+          savedPath = await TAURI.core.invoke('save_export', { content: bytes(pdf), filename: baseName + '-' + pageTag + '.pdf', encoding: 'base64' });
+        }
+        if (!savedPath) throw new Error('Не удалось сохранить файл.');
+        showSaved('Сохранено: ' + String(savedPath).split(/[\\/]/).pop());
+      } else if (format === 'png') {
+        const files = [];
+        for (const item of pagesData) {
+          files.push({ name: 'page-' + pad3(item.index + 1) + '.png', content: bytes(item.translated) });
+          if (item.original) files.push({ name: 'page-' + pad3(item.index + 1) + '-original.png', content: bytes(item.original) });
+        }
+        savedPath = await TAURI.core.invoke('save_export_folder', { folderName: baseName, files });
+        if (!savedPath) throw new Error('Не удалось сохранить папку.');
+        showSaved('Сохранено в папку: ' + String(savedPath).split(/[\\/]/).pop() + ' · страниц: ' + pagesData.length);
+      } else if (format === 'cbz') {
+        if (!ff || !ff.zipSync) throw new Error('Модуль упаковки ZIP не загружен.');
+        const entries = {};
+        for (const item of pagesData) {
+          entries['page-' + pad3(item.index + 1) + '.png'] = [item.translated, { level: 0 }];
+          if (item.original) entries['page-' + pad3(item.index + 1) + '-original.png'] = [item.original, { level: 0 }];
+        }
+        const zip = ff.zipSync(entries, { level: 0 });
+        savedPath = await TAURI.core.invoke('save_export', { content: bytes(zip), filename: baseName + '.cbz', encoding: 'base64' });
+        if (!savedPath) throw new Error('Не удалось сохранить архив.');
+        showSaved('Сохранено: ' + String(savedPath).split(/[\\/]/).pop() + ' · страниц: ' + pagesData.length);
+      } else {
+        const pdfPages = [];
+        for (const item of pagesData) {
+          pdfPages.push({ bytes: item.translated, width: item.width, height: item.height });
+          if (item.original) pdfPages.push({ bytes: item.original, width: item.width, height: item.height });
+        }
+        const pdf = buildPdf(pdfPages);
+        savedPath = await TAURI.core.invoke('save_export', { content: bytes(pdf), filename: baseName + '.pdf', encoding: 'base64' });
+        if (!savedPath) throw new Error('Не удалось сохранить PDF.');
+        showSaved('Сохранено: ' + String(savedPath).split(/[\\/]/).pop() + ' · страниц: ' + pdfPages.length);
+      }
+    } catch (raw) {
+      const message = raw && raw.message ? raw.message : String(raw || 'Не удалось сохранить');
+      finalStatus = message;
+      finalKind = 'error';
+      toast(message, 'error');
+    } finally {
+      if (state.pages.length && state.index !== originalIndex) {
+        try { await loadPage(originalIndex, { auto: false }); } catch (_) { /* ignore */ }
+      }
+      state.exporting = false;
+      updateToolbar();
+      if (finalStatus) setStatus(finalStatus, finalKind);
+    }
+  }
+
   function updateToolbar() {
     const hasPages = state.pages.length > 0;
+    const batch = state.batchRunning;
+    const exporting = state.exporting;
+    const busy = batch || exporting;
     els.pageLabel.textContent = hasPages ? (state.index + 1) + ' / ' + state.pages.length : '0 / 0';
-    els.prevBtn.disabled = !hasPages || state.index <= 0;
-    els.nextBtn.disabled = !hasPages || state.index >= state.pages.length - 1;
-    els.translateBtn.disabled = !hasPages || state.translating;
+    els.prevBtn.disabled = !hasPages || state.index <= 0 || busy;
+    els.nextBtn.disabled = !hasPages || state.index >= state.pages.length - 1 || busy;
+    els.translateBtn.disabled = !hasPages || state.translating || busy;
     const hasAny = state.translations.some((t) => typeof t === 'string' && t);
     els.translateLabel.textContent = state.translating ? 'Перевожу…' : (hasAny ? 'Обновить перевод' : 'Перевести страницу');
+    if (els.allBtn) {
+      els.allBtn.disabled = !hasPages || exporting || (state.translating && !batch);
+      els.allLabel.textContent = batch ? 'Остановить перевод' : 'Перевести всё';
+      els.allBtn.title = batch ? 'Остановить пакетный перевод' : 'Перевести все страницы подряд';
+      els.allBtn.classList.toggle('is-stopping', batch);
+    }
+    if (els.saveBtn) {
+      els.saveBtn.disabled = !hasPages || busy || state.translating;
+    }
+    if (els.langSelect) els.langSelect.disabled = busy;
+    if (els.autoChk) els.autoChk.disabled = busy;
     els.originalBtn.classList.toggle('is-active', state.originalShown);
     els.originalBtn.textContent = state.originalShown ? 'Показать перевод' : 'Оригинал';
     els.zoomLabel.textContent = Math.round(state.fitScale * state.zoom * 100) + '%';
+  }
+
+  function pageResultKey(index, lang) {
+    const page = state.pages[index];
+    return (page && page.url ? page.url : ('#' + index)) + '\u0000' + lang;
+  }
+
+  function savePageResult() {
+    const key = pageResultKey(state.index, state.lang);
+    const blocks = state.blocks.slice();
+    const translations = state.translations.slice();
+    const translated = blocks.filter((_, i) => typeof translations[i] === 'string' && translations[i]).length;
+    const empty = blocks.length === 0;
+    const complete = state.failed.size === 0 && (empty || translated === blocks.length);
+    state.pageResults.set(key, { blocks, translations, failed: Array.from(state.failed), complete, empty, translated });
+    if (state.pageResults.size > 300) {
+      const oldest = state.pageResults.keys().next().value;
+      state.pageResults.delete(oldest);
+    }
+  }
+
+  function isPageComplete(index, lang) {
+    const saved = state.pageResults.get(pageResultKey(index, lang));
+    return Boolean(saved && saved.complete);
+  }
+
+  function countCompletePages() {
+    let count = 0;
+    for (let i = 0; i < state.pages.length; i++) if (isPageComplete(i, state.lang)) count += 1;
+    return count;
   }
 
   function layoutStage() {
@@ -1235,6 +1688,19 @@
     state.naturalW = els.img.naturalWidth || 1;
     state.naturalH = els.img.naturalHeight || 1;
     layoutStage();
+    const saved = state.pageResults.get(pageResultKey(index, state.lang));
+    if (saved && saved.complete) {
+      state.blocks = saved.blocks;
+      state.translations = saved.translations.slice();
+      state.failed = new Set(saved.failed || []);
+      state.translatedOnce = true;
+      renderComicCards();
+      updateToolbar();
+      const count = saved.translated || 0;
+      if (saved.empty) setStatus('На странице не найден текст', 'error');
+      else setStatus('Переведено (из кэша) · ' + count + ' ' + plural(count, ['блок', 'блока', 'блоков']), 'success');
+      return;
+    }
     setStatus(state.translatedOnce && state.auto ? 'Перевожу страницу…' : 'Нажмите «Перевести страницу»', '');
     if (opts.auto !== false && state.translatedOnce && state.auto) translatePage();
   }
@@ -1258,7 +1724,9 @@
       let ev = state.ocrCache.get(ocrKey);
       if (!ev) {
         const recognized = await recognizePage(els.img, state.lang, token, (text) => {
-          if (token === state.token) setStatus(text, '');
+          if (token !== state.token) return;
+          const prefix = state.batchRunning ? 'Все страницы ' + (state.index + 1) + '/' + state.pages.length + ' · ' : '';
+          setStatus(prefix + text, '');
         });
         ev = { blocks: recognized.blocks || [], translateSource: recognized.translateSource || '', kind: recognized.kind || '' };
         if (token !== state.token) return;
@@ -1279,6 +1747,7 @@
 
       if (!state.blocks.length) {
         state.translating = false;
+        savePageResult();
         updateToolbar();
         setStatus('Текст не найден. Попробуйте выбрать язык вручную.', 'error');
         return;
@@ -1310,7 +1779,8 @@
           }
           done += 1;
           if (token === state.token) {
-            setStatus('Перевожу… ' + done + ' из ' + total, '');
+            const prefix = state.batchRunning ? 'Все страницы ' + (state.index + 1) + '/' + state.pages.length + ' · ' : '';
+            setStatus(prefix + 'перевожу… ' + done + ' из ' + total, '');
             renderComicCards();
             updateToolbar();
           }
@@ -1320,6 +1790,7 @@
       if (token !== state.token) return;
       state.translating = false;
       state.translatedOnce = true;
+      savePageResult();
       renderComicCards();
       updateToolbar();
       const translated = state.blocks.filter((_, i) => typeof state.translations[i] === 'string' && state.translations[i]).length;
@@ -1338,6 +1809,58 @@
       console.warn('Comic OCR:', error);
       setStatus('Ошибка распознавания: ' + (error.message || friendlyError(error)), 'error');
     }
+  }
+
+  function stopBatchTranslation() {
+    if (!state.batchRunning) return;
+    state.batchCancel = true;
+    state.token += 1;
+    state.translating = false;
+    setStatus('Останавливаю пакетный перевод…', '');
+    updateToolbar();
+  }
+
+  async function translateAllPages() {
+    let finalResult = { cancelled: true, done: 0, total: state.pages.length };
+    if (!state.pages.length || state.batchRunning || state.translating) return finalResult;
+    state.batchRunning = true;
+    state.batchCancel = false;
+    const batchId = ++state.batchId;
+    const total = state.pages.length;
+    updateToolbar();
+    try {
+      for (let i = 0; i < total; i++) {
+        if (state.batchId !== batchId || state.batchCancel) break;
+        if (isPageComplete(i, state.lang)) continue;
+        await loadPage(i, { auto: false });
+        if (state.batchId !== batchId || state.batchCancel) break;
+        if (i >= state.pages.length) break;
+        setStatus('Перевод всех страниц: ' + (i + 1) + ' / ' + total + ' · распознаю…', '');
+        await translatePage();
+        if (state.batchId !== batchId || state.batchCancel) break;
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+    } finally {
+      if (state.batchId === batchId) {
+        const cancelled = state.batchCancel;
+        state.batchRunning = false;
+        state.batchCancel = false;
+        updateToolbar();
+        if (state.pages.length) {
+          const done = countCompletePages();
+          if (cancelled) {
+            setStatus('Пакетный перевод остановлен: готово ' + done + ' из ' + total + ' страниц', '');
+            toast('Пакетный перевод остановлен', 'info');
+          } else {
+            const allDone = done === total;
+            setStatus('Готово: переведено страниц ' + done + ' из ' + total, allDone ? 'success' : 'error');
+            toast('Перевод всех страниц завершён · ' + done + ' из ' + total, allDone ? 'success' : 'info');
+          }
+          finalResult = { cancelled, done, total };
+        }
+      }
+    }
+    return finalResult;
   }
 
   function plural(n, forms) {
@@ -1381,6 +1904,11 @@
     state.pages = pages;
     state.cache = new Map();
     state.ocrCache = new Map();
+    state.pageResults = new Map();
+    state.batchRunning = false;
+    state.batchCancel = false;
+    state.batchId += 1;
+    state.label = label || 'манга';
     els.empty.hidden = true;
     els.reader.hidden = false;
     els.img.removeAttribute('src');
@@ -1457,6 +1985,29 @@
       if (state.auto && state.translatedOnce && !state.translations.some((t) => typeof t === 'string' && t)) translatePage();
     });
     els.translateBtn.addEventListener('click', () => translatePage());
+    if (els.allBtn) els.allBtn.addEventListener('click', () => {
+      if (state.batchRunning) stopBatchTranslation();
+      else translateAllPages();
+    });
+    if (els.saveBtn) els.saveBtn.addEventListener('click', openExportModal);
+    if (els.exportCancel) els.exportCancel.addEventListener('click', closeExportModal);
+    if (els.exportClose) els.exportClose.addEventListener('click', closeExportModal);
+    if (els.exportModal) els.exportModal.addEventListener('click', (event) => {
+      if (event.target === els.exportModal) closeExportModal();
+    });
+    if (els.exportForm) {
+      els.exportForm.addEventListener('change', updateExportModal);
+      els.exportForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (state.exporting) return;
+        const scope = exportScope();
+        const format = exportFormat();
+        const includeOriginals = Boolean(els.exportOriginals && els.exportOriginals.checked && scope === 'all');
+        const translateMissing = Boolean(els.exportTranslateMissing && els.exportTranslateMissing.checked);
+        closeExportModal();
+        performExport({ scope, format, includeOriginals, translateMissing });
+      });
+    }
     els.originalBtn.addEventListener('click', () => {
       state.originalShown = !state.originalShown;
       els.stage.classList.toggle('show-original', state.originalShown);
@@ -1474,6 +2025,11 @@
     });
     window.addEventListener('keydown', (event) => {
       if (els.pane.hidden) return;
+      if (els.exportModal && !els.exportModal.hidden && event.key === 'Escape') {
+        event.preventDefault();
+        closeExportModal();
+        return;
+      }
       const tag = (event.target && event.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (event.key === 'ArrowLeft' && !els.prevBtn.disabled) { event.preventDefault(); els.prevBtn.click(); }

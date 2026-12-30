@@ -3195,7 +3195,14 @@ html[data-theme="light"] .reader-select { color-scheme: light; }
   transition: opacity 0.16s ease;
 }
 .comic-card > div { white-space: pre; }
-.comic-stage.show-original .comic-card { opacity: 0; }
+.comic-patch {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.comic-stage.show-original .comic-card,
+.comic-stage.show-original .comic-patch { opacity: 0; }
 
 @media (max-width: 860px) {
   .comic-hero { flex-direction: column; align-items: flex-start; gap: 10px; }
@@ -3263,3 +3270,54 @@ html[data-theme="light"] .drawer-backdrop { background: rgba(30, 26, 50, 0.3); }
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* v2.4.2: пакетный перевод всех страниц манги */
+.comic-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.comic-all-btn .icon { width: 14px; height: 14px; }
+.comic-all-btn.is-stopping { color: var(--red); border-color: var(--error-bg); }
+.comic-all-btn:disabled { opacity: 0.55; cursor: default; }
+
+/* v2.5.0: экспорт переведённых страниц манги */
+.comic-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.comic-save-btn .icon { width: 14px; height: 14px; }
+.comic-export-card { width: min(500px, 100%); }
+.comic-export-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--chip-bg);
+  border: 1px solid var(--chip-border);
+}
+.comic-export-label { font-size: 11px; font-weight: 650; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
+.comic-export-option, .comic-export-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+.comic-export-option small { display: block; font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+.comic-export-option input, .comic-export-check input { margin-top: 2px; accent-color: #7868ff; }
+.comic-export-check[hidden] { display: none !important; }
+.comic-export-note { margin: 0; }

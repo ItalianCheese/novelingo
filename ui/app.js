@@ -2476,7 +2476,7 @@
     // События от библиотеки и оверлея
     window.addEventListener('novelingo:toast', (event) => {
       const detail = event.detail || {};
-      toast(detail.message || '', detail.type || 'info');
+      toast(detail.message || '', detail.type || 'info', detail.action || null);
     });
     window.addEventListener('novelingo:goto-text', () => setMode('text', true));
     if (IS_TAURI) {

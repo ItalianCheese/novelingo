@@ -1548,6 +1548,37 @@ async fn save_export(content: String, filename: String, encoding: Option<String>
     Ok(path.to_string_lossy().to_string())
 }
 
+#[derive(Deserialize)]
+struct ExportFileIn {
+    name: String,
+    content: String,
+}
+
+#[tauri::command]
+async fn save_export_folder(folder_name: String, files: Vec<ExportFileIn>) -> Result<String, String> {
+    let downloads = downloads_dir()?;
+    let base = sanitize_filename(&folder_name);
+    let mut dir = downloads.join(&base);
+    if dir.exists() {
+        for i in 2..10000u32 {
+            let candidate = downloads.join(format!("{base}-{i}"));
+            if !candidate.exists() {
+                dir = candidate;
+                break;
+            }
+        }
+    }
+    fs::create_dir_all(&dir).map_err(|e| format!("Не удалось создать папку: {e}"))?;
+    for file in files {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(file.content.trim())
+            .map_err(|e| format!("Не удалось сохранить файл: повреждённые данные ({e})."))?;
+        let name = sanitize_filename(&file.name);
+        fs::write(dir.join(name), bytes).map_err(|e| format!("Не удалось сохранить файл: {e}"))?;
+    }
+    Ok(dir.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 async fn reveal_path(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
@@ -2733,6 +2764,7 @@ fn main() {
             clipboard_write,
             save_translation,
             save_export,
+            save_export_folder,
             reveal_path,
             window_minimize,
             window_toggle_maximize,
