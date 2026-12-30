@@ -546,43 +546,79 @@ fn handle_hotkey(app: &AppHandle, action: &str) {
 // Автозапуск
 // ===========================================================================
 
-const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "NovelLingo";
 
+fn wide_null(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Читает автозапуск напрямую через Win32 Registry API — без запуска reg.exe,
+/// который раньше надолго блокировал UI при каждом открытии настроек.
 fn autostart_enabled() -> Result<bool, String> {
-    let output = Command::new("reg")
-        .args(["query", RUN_KEY, "/v", RUN_VALUE])
-        .output()
-        .map_err(|e| format!("Не удалось вызвать reg.exe: {e}"))?;
-    Ok(output.status.success())
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ};
+    let sub = wide_null(RUN_SUBKEY);
+    let name = wide_null(RUN_VALUE);
+    unsafe {
+        let mut key = HKEY::default();
+        let status = RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), Some(0), KEY_READ, &mut key);
+        if status != ERROR_SUCCESS {
+            return Ok(false);
+        }
+        let mut len: u32 = 0;
+        let status = RegQueryValueExW(key, PCWSTR(name.as_ptr()), None, None, None, Some(&mut len));
+        let _ = RegCloseKey(key);
+        Ok(status == ERROR_SUCCESS)
+    }
+}
+
+fn autostart_set(enabled: bool) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ,
+    };
+    let sub = wide_null(RUN_SUBKEY);
+    let name = wide_null(RUN_VALUE);
+    unsafe {
+        let mut key = HKEY::default();
+        let status = RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), Some(0), KEY_SET_VALUE, &mut key);
+        if status != ERROR_SUCCESS {
+            return Err(format!("Не удалось открыть раздел автозапуска: {status:?}"));
+        }
+        let result = if enabled {
+            let exe = std::env::current_exe().map_err(|e| format!("Не удалось определить путь к программе: {e}"))?;
+            let value = wide_null(&format!("\"{}\" --hidden", exe.display()));
+            let bytes = std::slice::from_raw_parts(value.as_ptr() as *const u8, value.len() * 2);
+            let status = RegSetValueExW(key, PCWSTR(name.as_ptr()), Some(0), REG_SZ, Some(bytes));
+            if status == ERROR_SUCCESS {
+                Ok(())
+            } else {
+                Err("Windows не позволил добавить программу в автозапуск.".to_string())
+            }
+        } else {
+            let status = RegDeleteValueW(key, PCWSTR(name.as_ptr()));
+            if status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND {
+                Ok(())
+            } else {
+                Err("Не удалось убрать программу из автозапуска.".to_string())
+            }
+        };
+        let _ = RegCloseKey(key);
+        result
+    }
 }
 
 #[tauri::command]
-fn get_autostart() -> Result<bool, String> {
+async fn get_autostart() -> Result<bool, String> {
     autostart_enabled()
 }
 
 #[tauri::command]
-fn set_autostart(enabled: bool) -> Result<bool, String> {
-    if enabled {
-        let exe = std::env::current_exe().map_err(|e| format!("Не удалось определить путь к программе: {e}"))?;
-        let value = format!("\"{}\" --hidden", exe.display());
-        let output = Command::new("reg")
-            .args(["add", RUN_KEY, "/v", RUN_VALUE, "/t", "REG_SZ", "/d", &value, "/f"])
-            .output()
-            .map_err(|e| format!("Не удалось вызвать reg.exe: {e}"))?;
-        if !output.status.success() {
-            return Err("Windows не позволил добавить программу в автозапуск.".into());
-        }
-    } else if autostart_enabled()? {
-        let output = Command::new("reg")
-            .args(["delete", RUN_KEY, "/v", RUN_VALUE, "/f"])
-            .output()
-            .map_err(|e| format!("Не удалось вызвать reg.exe: {e}"))?;
-        if !output.status.success() {
-            return Err("Не удалось убрать программу из автозапуска.".into());
-        }
-    }
+async fn set_autostart(enabled: bool) -> Result<bool, String> {
+    autostart_set(enabled)?;
     autostart_enabled()
 }
 
@@ -936,17 +972,17 @@ async fn translate_chunk(
 }
 
 #[tauri::command]
-fn translation_cache_stats(app: AppHandle, state: State<'_, AppState>) -> CacheStats {
+async fn translation_cache_stats(app: AppHandle, state: State<'_, AppState>) -> Result<CacheStats, String> {
     let entries = open_library(&app)
         .ok()
         .and_then(|conn| conn.query_row("SELECT COUNT(*) FROM translation_cache", [], |r| r.get::<_, i64>(0)).ok())
         .unwrap_or(0);
     let cache = state.cache.lock().unwrap();
-    CacheStats { entries, memory_entries: cache.map.len(), hits: cache.hits, misses: cache.misses }
+    Ok(CacheStats { entries, memory_entries: cache.map.len(), hits: cache.hits, misses: cache.misses })
 }
 
 #[tauri::command]
-fn translation_cache_clear(app: AppHandle, state: State<'_, AppState>) -> Result<i64, String> {
+async fn translation_cache_clear(app: AppHandle, state: State<'_, AppState>) -> Result<i64, String> {
     let conn = open_library(&app)?;
     let removed: i64 = conn
         .query_row("SELECT COUNT(*) FROM translation_cache", [], |r| r.get(0))
@@ -1267,12 +1303,12 @@ fn begin_capture(app: &AppHandle, mode: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn start_screen_capture(app: AppHandle) -> Result<(), String> {
+async fn start_screen_capture(app: AppHandle) -> Result<(), String> {
     begin_capture(&app, "select")
 }
 
 #[tauri::command]
-fn start_screen_capture_mode(app: AppHandle, mode: String) -> Result<(), String> {
+async fn start_screen_capture_mode(app: AppHandle, mode: String) -> Result<(), String> {
     begin_capture(&app, &mode)
 }
 
@@ -1310,7 +1346,7 @@ fn stop_live(app: &AppHandle) {
 }
 
 #[tauri::command]
-fn live_capture(
+async fn live_capture(
     state: State<'_, AppState>,
     x: i32,
     y: i32,
@@ -1380,7 +1416,7 @@ fn send_mouse_wheel(notches: i32) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn chapter_scroll_capture(
+async fn chapter_scroll_capture(
     app: AppHandle,
     state: State<'_, AppState>,
     x: i32,
@@ -1491,7 +1527,7 @@ fn unique_download_path(filename: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-fn save_translation(content: String, filename: String) -> Result<String, String> {
+async fn save_translation(content: String, filename: String) -> Result<String, String> {
     let name = if filename.trim().is_empty() { "NovelLingo-перевод.txt".to_string() } else { filename };
     let path = unique_download_path(&name)?;
     fs::write(&path, content.as_bytes()).map_err(|e| format!("Не удалось сохранить файл: {e}"))?;
@@ -1499,7 +1535,7 @@ fn save_translation(content: String, filename: String) -> Result<String, String>
 }
 
 #[tauri::command]
-fn save_export(content: String, filename: String, encoding: Option<String>) -> Result<String, String> {
+async fn save_export(content: String, filename: String, encoding: Option<String>) -> Result<String, String> {
     let path = unique_download_path(&filename)?;
     let bytes = if encoding.as_deref().map(|e| e.eq_ignore_ascii_case("base64")).unwrap_or(false) {
         base64::engine::general_purpose::STANDARD
@@ -1513,7 +1549,7 @@ fn save_export(content: String, filename: String, encoding: Option<String>) -> R
 }
 
 #[tauri::command]
-fn reveal_path(path: String) -> Result<(), String> {
+async fn reveal_path(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if !p.exists() {
         return Err("Файл не найден.".into());
@@ -1599,12 +1635,12 @@ fn app_info(app: &AppHandle) -> Result<AppInfo, String> {
 }
 
 #[tauri::command]
-fn get_app_info(app: AppHandle) -> Result<AppInfo, String> {
+async fn get_app_info(app: AppHandle) -> Result<AppInfo, String> {
     app_info(&app)
 }
 
 #[tauri::command]
-fn set_portable_mode(app: AppHandle, enabled: bool) -> Result<AppInfo, String> {
+async fn set_portable_mode(app: AppHandle, enabled: bool) -> Result<AppInfo, String> {
     let flag = portable_flag_path()?;
     let exe = exe_dir()?;
     let portable_dir = exe.join("NovelLingo-data");
@@ -2516,79 +2552,79 @@ fn db_import_json(conn: &mut rusqlite::Connection, json: &str, replace: bool) ->
 }
 
 #[tauri::command]
-fn library_list_books(app: AppHandle) -> Result<Vec<BookDto>, String> {
+async fn library_list_books(app: AppHandle) -> Result<Vec<BookDto>, String> {
     let conn = open_library(&app)?;
     load_all_books(&conn)
 }
 
 #[tauri::command]
-fn library_get_chapter(app: AppHandle, id: String) -> Result<ChapterDto, String> {
+async fn library_get_chapter(app: AppHandle, id: String) -> Result<ChapterDto, String> {
     let conn = open_library(&app)?;
     load_chapter(&conn, &id)
 }
 
 #[tauri::command]
-fn library_add_book(app: AppHandle, book: BookInput) -> Result<BookDto, String> {
+async fn library_add_book(app: AppHandle, book: BookInput) -> Result<BookDto, String> {
     let mut conn = open_library(&app)?;
     db_add_book(&mut conn, book)
 }
 
 #[tauri::command]
-fn library_delete_book(app: AppHandle, id: String) -> Result<(), String> {
+async fn library_delete_book(app: AppHandle, id: String) -> Result<(), String> {
     let mut conn = open_library(&app)?;
     db_delete_book(&mut conn, &id)
 }
 
 #[tauri::command]
-fn library_add_chapter(app: AppHandle, book_id: String, chapter: ChapterInput) -> Result<BookDto, String> {
+async fn library_add_chapter(app: AppHandle, book_id: String, chapter: ChapterInput) -> Result<BookDto, String> {
     let mut conn = open_library(&app)?;
     db_add_chapter(&mut conn, &book_id, chapter)
 }
 
 #[tauri::command]
-fn library_update_book(app: AppHandle, id: String, title: Option<String>, author: Option<String>, last_chapter_id: Option<String>) -> Result<(), String> {
+async fn library_update_book(app: AppHandle, id: String, title: Option<String>, author: Option<String>, last_chapter_id: Option<String>) -> Result<(), String> {
     let mut conn = open_library(&app)?;
     db_update_book(&mut conn, &id, title, author, last_chapter_id)
 }
 
 #[tauri::command]
-fn library_update_chapter(app: AppHandle, id: String, title: Option<String>, src: Option<String>, out: Option<String>) -> Result<(), String> {
+async fn library_update_chapter(app: AppHandle, id: String, title: Option<String>, src: Option<String>, out: Option<String>) -> Result<(), String> {
     let mut conn = open_library(&app)?;
     db_update_chapter(&mut conn, &id, title, src, out)
 }
 
 #[tauri::command]
-fn library_delete_chapter(app: AppHandle, id: String) -> Result<(), String> {
+async fn library_delete_chapter(app: AppHandle, id: String) -> Result<(), String> {
     let mut conn = open_library(&app)?;
     db_delete_chapter(&mut conn, &id)
 }
 
 #[tauri::command]
-fn library_set_progress(app: AppHandle, id: String, progress: f64) -> Result<(), String> {
+async fn library_set_progress(app: AppHandle, id: String, progress: f64) -> Result<(), String> {
     let conn = open_library(&app)?;
     db_set_progress(&conn, &id, progress)
 }
 
 #[tauri::command]
-fn library_set_bookmark(app: AppHandle, id: String, bookmarked: bool) -> Result<(), String> {
+async fn library_set_bookmark(app: AppHandle, id: String, bookmarked: bool) -> Result<(), String> {
     let conn = open_library(&app)?;
     db_set_bookmark(&conn, &id, bookmarked)
 }
 
 #[tauri::command]
-fn library_search(app: AppHandle, query: String) -> Result<Vec<SearchHit>, String> {
+async fn library_search(app: AppHandle, query: String) -> Result<Vec<SearchHit>, String> {
     let conn = open_library(&app)?;
     db_search(&conn, &query)
 }
 
 #[tauri::command]
-fn library_export_json(app: AppHandle) -> Result<String, String> {
+async fn library_export_json(app: AppHandle) -> Result<String, String> {
     let conn = open_library(&app)?;
     db_export_json(&conn)
 }
 
 #[tauri::command]
-fn library_import_json(app: AppHandle, json: String, replace: bool) -> Result<usize, String> {
+async fn library_import_json(app: AppHandle, json: String, replace: bool) -> Result<usize, String> {
     let mut conn = open_library(&app)?;
     db_import_json(&mut conn, &json, replace)
 }

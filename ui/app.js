@@ -1355,11 +1355,12 @@
     if (state.settingsOpen) return;
     if (state.historyOpen) closeHistory();
     state.settingsOpen = true;
-    refreshSettingsPanel();
+    // Сначала показываем панель (анимация стартует сразу), затем обновляем данные в фоне.
     els.settingsDrawer.classList.add('is-open');
     els.drawerBackdrop.classList.add('is-open');
     els.settingsDrawer.setAttribute('aria-hidden', 'false');
     els.settingsBtn.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => { if (state.settingsOpen) refreshSettingsPanel(); });
     setTimeout(() => { try { els.closeSettingsBtn.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }, 60);
   }
 
@@ -1854,6 +1855,8 @@
       : 'При включении NovelLingo стартует свёрнутым в трей — перевести экран можно сразу по горячей клавише.';
   }
 
+  let autostartCached = null;
+
   async function refreshAutostartUi() {
     if (!IS_TAURI) {
       els.autostartSwitch.disabled = true;
@@ -1861,13 +1864,21 @@
       els.autostartHint.textContent = 'Автозапуск доступен в настольной версии для Windows.';
       return;
     }
-    els.autostartSwitch.disabled = true;
+    // Мгновенно показываем последнее известное значение, затем тихо обновляем.
+    if (typeof autostartCached === 'boolean') {
+      setAutostartUi(autostartCached);
+      updateAutostartHint(autostartCached);
+      els.autostartSwitch.disabled = false;
+    } else {
+      els.autostartSwitch.disabled = true;
+    }
     try {
       const enabled = Boolean(await TAURI.core.invoke('get_autostart'));
+      autostartCached = enabled;
       setAutostartUi(enabled);
       updateAutostartHint(enabled);
     } catch (_) {
-      setAutostartUi(false);
+      if (autostartCached === null) setAutostartUi(false);
     } finally {
       els.autostartSwitch.disabled = false;
     }
@@ -1882,6 +1893,7 @@
     els.autostartSwitch.disabled = true;
     try {
       const enabled = Boolean(await TAURI.core.invoke('set_autostart', { enabled: next }));
+      autostartCached = enabled;
       setAutostartUi(enabled);
       updateAutostartHint(enabled);
       toast(enabled ? 'Автозапуск с Windows включён' : 'Автозапуск с Windows выключен', 'success');
@@ -2650,7 +2662,15 @@
     setStatus('idle', 'Ожидание');
     hideDetectedChip();
     renderHistory();
-    if (IS_TAURI) refreshMaximizeIcon();
+    if (IS_TAURI) {
+      refreshMaximizeIcon();
+      // Прогреваем данные настроек заранее, чтобы панель открывалась без ожидания.
+      setTimeout(() => {
+        refreshAppInfo(true);
+        refreshAutostartUi();
+        refreshCacheStats();
+      }, 1200);
+    }
   }
 
   if (document.readyState === 'loading') {

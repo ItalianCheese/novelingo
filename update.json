@@ -1,5 +1,5 @@
 {
-  "version": "2.3.1",
-  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.3.1/NovelLingo_2.3.1_x64-setup.exe",
-  "notes": "Быстрая прокрутка настроек: убраны тяжёлые backdrop-filter-размытия и анимация фоновых пятен, панель настроек стала компактнее и шире, колесо мыши прокручивает её в ~1.75 раза быстрее."
+  "version": "2.3.2",
+  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.3.2/NovelLingo_2.3.2_x64-setup.exe",
+  "notes": "Устранено зависание при открытии настроек: автозапуск читается через Win32 Registry API без запуска reg.exe, команды настроек/библиотеки/файлов/захвата стали асинхронными, панель настроек открывается мгновенно."
 }
