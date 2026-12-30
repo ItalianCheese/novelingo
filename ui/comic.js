@@ -253,13 +253,43 @@
     return lines;
   }
 
-  async function runTess(pageCanvas, pass, scale, token) {
+  async function runTess(pageCanvas, pass, scale, token, psm) {
     const worker = await ensureTessWorker(pass);
     ensureToken(token);
-    await worker.setParameters({ tessedit_pageseg_mode: '3', preserve_interword_spaces: '1' });
+    await worker.setParameters({ tessedit_pageseg_mode: String(psm || '3'), preserve_interword_spaces: '1' });
     const response = await worker.recognize(pageCanvas, {}, { text: true, tsv: true, blocks: false, hocr: false });
     ensureToken(token);
     return parseTsvLines(response && response.data ? response.data.tsv || '' : '', pass, scale);
+  }
+
+  // Два прохода Tesseract (обычный и разреженный) ловят больше реплик в пузырях;
+  // пересекающиеся строки заменяем более уверенным вариантом.
+  function mergeOcrLines(primary, secondary) {
+    const result = (primary || []).slice();
+    const score = (l) => (Number(l.conf) || 0) * Math.max(1, countMeaningful(l.text)) * Math.sqrt(Math.max(1, l.w * l.h));
+    const overlapRatio = (a, b) => {
+      const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+      const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+      return (ix * iy) / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
+    };
+    for (const line of (secondary || [])) {
+      let bestIdx = -1, bestOverlap = 0;
+      for (let i = 0; i < result.length; i++) {
+        const r = overlapRatio(result[i], line);
+        if (r > bestOverlap) { bestOverlap = r; bestIdx = i; }
+      }
+      if (bestIdx >= 0 && bestOverlap >= 0.35) {
+        if (score(line) > score(result[bestIdx])) result[bestIdx] = line;
+      } else if (bestOverlap < 0.35) {
+        result.push(line);
+      }
+    }
+    return result;
+  }
+
+  async function runTessLatin(pageCanvas, scale, token) {
+    // Разреженный режим Tesseract лучше находит отдельные реплики в пузырях.
+    return runTess(pageCanvas, 'eng+spa', scale, token, '11');
   }
 
   // ---------------------------------------------------------------------------
@@ -472,24 +502,25 @@
   // Сборка строк в абзацы/блоки
   // ---------------------------------------------------------------------------
 
-  function canMergeLines(prev, next) {
-    const gap = next.y - (prev.y + prev.h);
-    const maxH = Math.max(prev.h, next.h);
-    const minH = Math.min(prev.h, next.h);
-    if (!maxH || !minH) return false;
-    if (gap < -maxH * 0.3 || gap > maxH * 0.98 + 1.5) return false;
-    if (minH / maxH < 0.72) return false;
-    const maxW = Math.max(prev.w, next.w);
-    const minW = Math.max(1, Math.min(prev.w, next.w));
-    const overlap = Math.min(prev.x + prev.w, next.x + next.w) - Math.max(prev.x, next.x);
-    const leftDiff = Math.abs(prev.x - next.x);
-    const centerDiff = Math.abs((prev.x + prev.w / 2) - (next.x + next.w / 2));
-    const rightDiff = Math.abs((prev.x + prev.w) - (next.x + next.w));
-    const alignedLeft = leftDiff <= maxW * 0.105 + 1.5;
-    const alignedCenter = centerDiff <= maxW * 0.085 + 1.5;
-    const alignedRight = rightDiff <= maxW * 0.105 + 1.5;
-    if (overlap < minW * 0.3 && !alignedCenter) return false;
-    return alignedLeft || alignedCenter || alignedRight || overlap >= minW * 0.6;
+  // Две строки принадлежат одному пузырю, если они соседние по вертикали
+  // и выровнены по центру/краю или заметно перекрываются по ширине.
+  function linesBelongTogether(a, b) {
+    const first = a.y <= b.y ? a : b;
+    const second = first === a ? b : a;
+    const maxH = Math.max(first.h, second.h);
+    const minH = Math.min(first.h, second.h);
+    if (!maxH || !minH || minH / maxH < 0.55) return false;
+    const gap = second.y - (first.y + first.h);
+    if (gap < -maxH * 0.6 || gap > Math.max(maxH * 0.95, 4)) return false;
+    const overlap = Math.min(first.x + first.w, second.x + second.w) - Math.max(first.x, second.x);
+    const minW = Math.max(1, Math.min(first.w, second.w));
+    const maxW = Math.max(first.w, second.w);
+    if (overlap >= minW * 0.45) return true;
+    const centerDiff = Math.abs((first.x + first.w / 2) - (second.x + second.w / 2));
+    if (centerDiff <= maxW * 0.24) return true;
+    const leftDiff = Math.abs(first.x - second.x);
+    const rightDiff = Math.abs((first.x + first.w) - (second.x + second.w));
+    return leftDiff <= maxW * 0.12 || rightDiff <= maxW * 0.12;
   }
 
   function joinBlockText(lines, isCjk) {
@@ -511,33 +542,98 @@
     return isCjk ? cleanCjkText(text) : text.replace(/\s+/g, ' ').trim();
   }
 
+  function makeBlockFromLines(inputLines, script) {
+    const isCjk = script === 'cjk';
+    const ordered = inputLines.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
+    const text = joinBlockText(ordered, isCjk);
+    if (countLetters(text) < 2) return null;
+    const x = Math.min.apply(null, ordered.map((l) => l.x));
+    const y = Math.min.apply(null, ordered.map((l) => l.y));
+    const right = Math.max.apply(null, ordered.map((l) => l.x + l.w));
+    const bottom = Math.max.apply(null, ordered.map((l) => l.y + l.h));
+    const weight = ordered.reduce((sum, l) => sum + Math.max(1, l.text.length), 0);
+    const conf = ordered.reduce((sum, l) => sum + l.conf * Math.max(1, l.text.length), 0) / Math.max(1, weight);
+    return {
+      x, y, w: right - x, h: bottom - y, lines: ordered, text, conf, script,
+      lineHeight: median(ordered.map((l) => l.h)) || (bottom - y),
+      bubble: true
+    };
+  }
+
+  // Склеиваем осколки одного пузыря (например, отдельно распознанный короткий фрагмент).
+  function mergeBlockFragments(blocks) {
+    const list = blocks.slice();
+    let changed = true;
+    while (changed && list.length > 1) {
+      changed = false;
+      outer: for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+          const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+          const areaA = Math.max(1, a.w * a.h), areaB = Math.max(1, b.w * b.h);
+          const overlapRatio = (ix * iy) / Math.min(areaA, areaB);
+          const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
+          const lineH = Math.max(a.lineHeight || a.h, b.lineHeight || b.h, 8);
+          const tiny = (small, big) => small.w * small.h < big.w * big.h * 0.3;
+          const inside = (small, big) => {
+            const cx = small.x + small.w / 2, cy = small.y + small.h / 2;
+            return cx >= big.x - big.w * 0.12 && cx <= big.x + big.w * 1.12
+              && cy >= big.y - big.h * 0.3 && cy <= big.y + big.h * 1.3;
+          };
+          const closeFragment = (small, big) => tiny(small, big) && inside(small, big)
+            && overlapX > Math.min(a.w, b.w) * 0.25
+            && gapY > -Math.max(lineH * 0.5, 2) && gapY <= Math.max(lineH * 0.75, 5);
+          const shouldMerge = overlapRatio > 0.28
+            || closeFragment(a, b) || closeFragment(b, a)
+            || (overlapX > Math.min(a.w, b.w) * 0.5 && overlapY > -Math.max(lineH * 0.35, 2)
+                && ((tiny(a, b) && inside(a, b)) || (tiny(b, a) && inside(b, a))));
+          if (!shouldMerge) continue;
+          const merged = makeBlockFromLines(a.lines.concat(b.lines), a.script || b.script || 'latin');
+          if (!merged) { list.splice(j, 1); changed = true; break outer; }
+          list[i] = merged;
+          list.splice(j, 1);
+          changed = true;
+          break outer;
+        }
+      }
+    }
+    return list;
+  }
+
   function buildBlocks(lines, script) {
     if (!lines.length) return [];
     const isCjk = script === 'cjk';
-    const sorted = lines.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
-    const groups = [];
-    let current = null;
-    for (const line of sorted) {
-      if (current && canMergeLines(current.lines[current.lines.length - 1], line)) current.lines.push(line);
-      else { current = { lines: [line] }; groups.push(current); }
+    const n = lines.length;
+    const parent = lines.map((_, i) => i);
+    const find = (i) => {
+      let x = i;
+      while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+      return x;
+    };
+    const union = (a, b) => {
+      const ra = find(a), rb = find(b);
+      if (ra !== rb) parent[rb] = ra;
+    };
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (linesBelongTogether(lines[i], lines[j])) union(i, j);
+      }
     }
-    const blocks = [];
-    for (const group of groups) {
-      const ordered = group.lines.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
-      const text = joinBlockText(ordered, isCjk);
-      if (countLetters(text) < 2) continue;
-      const x = Math.min.apply(null, ordered.map((l) => l.x));
-      const y = Math.min.apply(null, ordered.map((l) => l.y));
-      const right = Math.max.apply(null, ordered.map((l) => l.x + l.w));
-      const bottom = Math.max.apply(null, ordered.map((l) => l.y + l.h));
-      const weight = ordered.reduce((sum, l) => sum + Math.max(1, l.text.length), 0);
-      const conf = ordered.reduce((sum, l) => sum + l.conf * Math.max(1, l.text.length), 0) / weight;
-      blocks.push({
-        x, y, w: right - x, h: bottom - y, lines: ordered, text, conf,
-        lineHeight: median(ordered.map((l) => l.h)),
-        bubble: false
-      });
+    const groups = new Map();
+    for (let i = 0; i < n; i++) {
+      const root = find(i);
+      if (!groups.has(root)) groups.set(root, []);
+      groups.get(root).push(lines[i]);
     }
+    let blocks = [];
+    for (const group of groups.values()) {
+      const block = makeBlockFromLines(group, isCjk ? 'cjk' : script);
+      if (block) blocks.push(block);
+    }
+    blocks = mergeBlockFragments(blocks);
     blocks.sort((a, b) => (a.y - b.y) || (a.x - b.x));
     blocks.forEach((block, index) => { block.index = index; });
     return blocks;
@@ -659,7 +755,7 @@
     progress('Распознаю текст…');
 
     if (setting === 'auto') {
-      let lines = await runTess(canvas, 'eng+spa', scale, token);
+      let lines = await runTessLatin(canvas, scale, token);
       let latin = evalTess(lines, 'eng+spa');
       latin.blocks = buildBlocks(lines, 'latin');
       if (isLatinStrong(latin) && latin.blocks.length) return latin;
@@ -717,7 +813,7 @@
 
     // en / es
     progress('Распознаю текст…');
-    const lines = await runTess(canvas, 'eng+spa', scale, token);
+    const lines = await runTessLatin(canvas, scale, token);
     const ev = evalTess(lines, 'eng+spa');
     ev.kind = setting;
     ev.translateSource = setting;
@@ -757,6 +853,250 @@
     return 'en';
   }
 
+  // ---------------------------------------------------------------------------
+  // Отрисовка перевода в стиле BallonsTranslator: заплатка-пузырь + вписанный текст
+  // ---------------------------------------------------------------------------
+
+  let fitCanvasCtx = null;
+
+  function wrapComicText(ctx, text, maxWidth) {
+    const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const lines = [];
+    let current = '';
+    const pushLine = (line) => { if (line) lines.push(line); };
+    for (const word of words) {
+      if (ctx.measureText(word).width > maxWidth) {
+        let chunk = '';
+        for (const ch of word) {
+          const next = chunk + ch;
+          if (ctx.measureText(next).width <= maxWidth || !chunk) chunk = next;
+          else { pushLine(chunk); chunk = ch; }
+        }
+        if (chunk) {
+          const test = current ? current + ' ' + chunk : chunk;
+          if (ctx.measureText(test).width <= maxWidth) current = test;
+          else { pushLine(current); current = chunk; }
+        }
+        continue;
+      }
+      if (!current) { current = word; continue; }
+      const test = current + ' ' + word;
+      if (ctx.measureText(test).width <= maxWidth) current = test;
+      else { pushLine(current); current = word; }
+    }
+    pushLine(current);
+    return lines;
+  }
+
+  function fitComicText(text, fontFamily, maxW, maxH) {
+    if (!fitCanvasCtx) {
+      const canvas = document.createElement('canvas');
+      fitCanvasCtx = canvas.getContext('2d');
+    }
+    const ctx = fitCanvasCtx;
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    const limitW = Math.max(8, maxW);
+    const limitH = Math.max(8, maxH);
+    const hi = Math.max(12, Math.min(72, Math.floor(Math.min(limitW, limitH * 0.9))));
+    for (let size = hi; size >= 7; size -= 0.5) {
+      ctx.font = '700 ' + size.toFixed(2) + 'px ' + fontFamily;
+      const lines = wrapComicText(ctx, clean, limitW);
+      const lineHeight = size * 1.14;
+      let widest = 0;
+      for (const line of lines) widest = Math.max(widest, ctx.measureText(line).width);
+      if (widest <= limitW + 0.5 && lines.length * lineHeight <= limitH + 0.5) {
+        return { fontSize: size, lineHeight, lines };
+      }
+    }
+    ctx.font = '700 7px ' + fontFamily;
+    return { fontSize: 7, lineHeight: 7.8, lines: wrapComicText(ctx, clean, limitW) };
+  }
+
+  function ensureSampleCtx() {
+    if (state.sampleCtx) return state.sampleCtx;
+    const w = state.naturalW || 1, h = state.naturalH || 1;
+    const scale = Math.min(1, 1800 / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    try { ctx.drawImage(els.img, 0, 0, canvas.width, canvas.height); } catch (_) { /* ignore */ }
+    state.sampleCanvas = canvas;
+    state.sampleCtx = ctx;
+    state.sampleScale = scale;
+    state.sampleData = null;
+    state.floodMarks = null;
+    state.floodStamp = 0;
+    state.floodQueue = null;
+    try { state.sampleData = ctx.getImageData(0, 0, canvas.width, canvas.height); } catch (_) { /* ignore */ }
+    return ctx;
+  }
+
+  // Ищет внутреннюю область пузыря (заливка цветом фона вокруг текста) и возвращает её bbox.
+  function detectBubbleRegion(block, bg) {
+    const ctx = ensureSampleCtx();
+    if (!state.sampleData) return null;
+    const data = state.sampleData.data;
+    const W = state.sampleCanvas.width, H = state.sampleCanvas.height;
+    const scale = state.sampleScale || 1;
+    const [br, bGreen, bb] = bg.rgb;
+    const tol2 = 56 * 56;
+    const matches = (idx) => {
+      const i = idx * 4;
+      const dr = data[i] - br, dg = data[i + 1] - bGreen, db = data[i + 2] - bb;
+      return data[i + 3] > 128 && (dr * dr + dg * dg + db * db) <= tol2;
+    };
+    // Зерно ищем ближе к центру блока — это гарантированно внутренность пузыря.
+    const cx = (block.x + block.w / 2) * scale;
+    const cy = (block.y + block.h / 2) * scale;
+    const sx0 = Math.max(0, Math.floor((block.x - block.w * 0.18) * scale));
+    const sx1 = Math.min(W - 1, Math.ceil((block.x + block.w * 1.18) * scale));
+    const sy0 = Math.max(0, Math.floor((block.y - block.h * 0.18) * scale));
+    const sy1 = Math.min(H - 1, Math.ceil((block.y + block.h * 1.18) * scale));
+    let seed = -1, best = Infinity;
+    for (let y = sy0; y <= sy1; y += 2) {
+      for (let x = sx0; x <= sx1; x += 2) {
+        const idx = y * W + x;
+        if (!matches(idx)) continue;
+        const d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (d < best) { best = d; seed = idx; }
+      }
+    }
+    if (seed < 0) return null;
+    if (!state.floodMarks) state.floodMarks = new Int32Array(W * H);
+    if (!state.floodQueue) state.floodQueue = new Int32Array(W * H);
+    const marks = state.floodMarks;
+    const queue = state.floodQueue;
+    const stamp = ++state.floodStamp;
+    const blockAreaScaled = Math.max(1, block.w * scale * block.h * scale);
+    const maxArea = Math.min(Math.floor(W * H * 0.2), Math.max(blockAreaScaled * 10, 12000));
+    let head = 0, tail = 0, count = 0;
+    let minX = W, minY = H, maxX = -1, maxY = -1;
+    queue[tail++] = seed;
+    marks[seed] = stamp;
+    while (head < tail) {
+      const idx = queue[head++];
+      const x = idx % W, y = (idx / W) | 0;
+      count += 1;
+      if (count > maxArea) return null;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      const left = idx - 1, right = idx + 1, up = idx - W, down = idx + W;
+      if (x > 0 && marks[left] !== stamp && matches(left)) { marks[left] = stamp; queue[tail++] = left; }
+      if (x + 1 < W && marks[right] !== stamp && matches(right)) { marks[right] = stamp; queue[tail++] = right; }
+      if (y > 0 && marks[up] !== stamp && matches(up)) { marks[up] = stamp; queue[tail++] = up; }
+      if (y + 1 < H && marks[down] !== stamp && matches(down)) { marks[down] = stamp; queue[tail++] = down; }
+    }
+    if (count < 64) return null;
+    const rw = maxX - minX + 1, rh = maxY - minY + 1;
+    if (rw > W * 0.82 || rh > H * 0.68) return null; // заливка «утекла» на фон страницы
+    const bx0 = minX / scale, by0 = minY / scale;
+    const bx1 = (maxX + 1) / scale, by1 = (maxY + 1) / scale;
+    const width = bx1 - bx0, height = by1 - by0;
+    // Пузырь должен реально вмещать текстовый блок.
+    if (bx0 > block.x + block.w * 0.1 || by0 > block.y + block.h * 0.15
+      || bx1 < block.x + block.w * 0.9 || by1 < block.y + block.h * 0.85) return null;
+    const fillRatio = count / Math.max(1, rw * rh);
+    // Эллипс/овал пузыря имеет коэффициент заполнения bbox около 0.785,
+    // прямоугольная рамка нарратива — ближе к 0.95+. Текст сам впишется в овал.
+    const aspect = width / Math.max(1, height);
+    const ellipse = fillRatio < 0.89 && aspect > 0.4 && aspect < 2.5;
+    return { left: Math.max(1, bx0), top: Math.max(1, by0), width: Math.min(state.naturalW - 2, width), height: Math.min(state.naturalH - 2, height), ellipse };
+  }
+
+  function collectSamples(ctx, x, y, w, h, acc, maxPerRegion) {
+    const scale = state.sampleScale || 1;
+    const sx = Math.floor(x * scale), sy = Math.floor(y * scale);
+    const sw = Math.max(1, Math.ceil(w * scale)), sh = Math.max(1, Math.ceil(h * scale));
+    if (sx < 0 || sy < 0 || sx + sw > ctx.canvas.width || sy + sh > ctx.canvas.height) return;
+    let data;
+    try { data = ctx.getImageData(sx, sy, sw, sh).data; } catch (_) { return; }
+    const total = sw * sh;
+    const step = Math.max(1, Math.floor(Math.sqrt(total / Math.max(1, maxPerRegion))));
+    for (let py = 0; py < sh; py += step) {
+      for (let px = 0; px < sw; px += step) {
+        const i = (py * sw + px) * 4;
+        if (data[i + 3] < 200) continue;
+        acc.push([data[i], data[i + 1], data[i + 2]]);
+        if (acc.length >= 900) return;
+      }
+    }
+  }
+
+  function sampleBubbleBackground(block) {
+    const ctx = ensureSampleCtx();
+    const acc = [];
+    const lines = (block.lines || []).slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
+    for (const line of lines) {
+      const pad = Math.max(2, Math.min(line.h * 0.55, line.w * 0.25));
+      const y0 = line.y + line.h * 0.12, hh = Math.max(1, line.h * 0.76);
+      collectSamples(ctx, line.x - pad, y0, pad - 0.5, hh, acc, 40);
+      collectSamples(ctx, line.x + line.w + 1, y0, pad - 0.5, hh, acc, 40);
+      // Небольшие полосы над/под строкой — цвет пузыря сразу вокруг текста.
+      collectSamples(ctx, line.x + line.w * 0.2, line.y - 2, line.w * 0.6, 1.5, acc, 16);
+      collectSamples(ctx, line.x + line.w * 0.2, line.y + line.h + 0.5, line.w * 0.6, 1.5, acc, 16);
+    }
+    for (let i = 1; i < lines.length; i++) {
+      const prev = lines[i - 1], cur = lines[i];
+      const gap = cur.y - (prev.y + prev.h);
+      if (gap > 2) {
+        const x1 = Math.max(prev.x, cur.x), x2 = Math.min(prev.x + prev.w, cur.x + cur.w);
+        if (x2 > x1) collectSamples(ctx, x1 + (x2 - x1) * 0.15, prev.y + prev.h + gap * 0.25, (x2 - x1) * 0.7, Math.max(1, gap * 0.5), acc, 60);
+      }
+    }
+    if (!acc.length) {
+      // Резерв: кольцо снаружи блока.
+      const pad = 4;
+      collectSamples(ctx, block.x, block.y - pad, block.w, pad, acc, 60);
+      collectSamples(ctx, block.x, block.y + block.h, block.w, pad, acc, 60);
+      collectSamples(ctx, block.x - pad, block.y, pad, block.h, acc, 60);
+      collectSamples(ctx, block.x + block.w, block.y, pad, block.h, acc, 60);
+    }
+    if (!acc.length) return { fill: '#ffffff', text: '#111111', dark: false, rgb: [255, 255, 255] };
+    const medianChannel = (index) => {
+      const values = acc.map((c) => c[index]).sort((a, b) => a - b);
+      return values[Math.floor(values.length / 2)];
+    };
+    const r = medianChannel(0), g = medianChannel(1), b = medianChannel(2);
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (r >= 238 && g >= 238 && b >= 238) return { fill: '#ffffff', text: '#111111', dark: false, rgb: [255, 255, 255] };
+    const dark = lum < 120;
+    return { fill: 'rgb(' + r + ',' + g + ',' + b + ')', text: dark ? '#ffffff' : '#111111', dark, rgb: [r, g, b] };
+  }
+
+  function comicCardBox(block) {
+    const lineH = block.lineHeight || block.h || 12;
+    const padX = clamp(block.w * 0.1, 4, Math.max(8, lineH * 0.9));
+    const padY = clamp(lineH * 0.34, 3, Math.max(6, lineH * 0.85));
+    let left = block.x - padX, top = block.y - padY;
+    let right = block.x + block.w + padX, bottom = block.y + block.h + padY;
+    const lines = block.lines || [];
+    const verticalBlock = block.h > block.w * 2 && lines.length > 0 && lines.every((l) => l.h > l.w * 1.15);
+    if (verticalBlock) {
+      // Вертикальные колонки (японский/китайский): переводу нужна ширина пошире.
+      const cx = block.x + block.w / 2;
+      const desiredW = Math.min(state.naturalW - 4, Math.max(block.w + padX * 2, Math.min(block.h * 0.62, block.w * 3.4)));
+      left = cx - desiredW / 2;
+      right = cx + desiredW / 2;
+      top = block.y - padY;
+      bottom = block.y + block.h + padY;
+    }
+    left = Math.max(2, left); top = Math.max(2, top);
+    right = Math.min(state.naturalW - 2, right); bottom = Math.min(state.naturalH - 2, bottom);
+    // Не залезаем на соседние блоки: при пересечении сжимаем заплатку до границ текста.
+    const overlapsOther = (l, t, r, b) => state.blocks.some((other) => other !== block
+      && l < other.x + other.w && r > other.x && t < other.y + other.h && b > other.y);
+    if (overlapsOther(left, top, right, bottom)) {
+      left = Math.max(2, block.x - 3); top = Math.max(2, block.y - 2);
+      right = Math.min(state.naturalW - 2, block.x + block.w + 3); bottom = Math.min(state.naturalH - 2, block.y + block.h + 2);
+      if (overlapsOther(left, top, right, bottom)) {
+        left = Math.max(2, block.x); top = Math.max(2, block.y);
+        right = Math.min(state.naturalW - 2, block.x + block.w); bottom = Math.min(state.naturalH - 2, block.y + block.h);
+      }
+    }
+    return { left, top, width: Math.max(8, right - left), height: Math.max(8, bottom - top) };
+  }
+
   function renderComicCards() {
     clearCards();
     if (!state.blocks.length) return;
@@ -771,32 +1111,36 @@
     if (!text) return;
     let serif = false;
     try { serif = (localStorage.getItem('novelingo.cardFont') || 'sans') === 'serif'; } catch (_) { /* ignore */ }
-    const card = document.createElement('div');
-    card.className = 'comic-card';
-    card.style.fontFamily = serif ? 'Georgia, "Times New Roman", serif' : '"Segoe UI Variable Text", "Segoe UI", Arial, sans-serif';
-    card.textContent = text;
-    card.style.visibility = 'hidden';
-    els.cards.appendChild(card);
+    const fontFamily = serif ? 'Georgia, "Times New Roman", serif' : '"Segoe UI", Arial, sans-serif';
+    const background = sampleBubbleBackground(block);
+    const bubble = detectBubbleRegion(block, background);
+    const box = bubble
+      ? { left: bubble.left, top: bubble.top, width: Math.min(bubble.width, state.naturalW - bubble.left - 1), height: Math.min(bubble.height, state.naturalH - bubble.top - 1) }
+      : comicCardBox(block);
+    const ellipse = Boolean(bubble && bubble.ellipse);
+    const fit = bubble
+      ? fitComicText(text, fontFamily, Math.max(8, box.width * (ellipse ? 0.7 : 0.86)), Math.max(8, box.height * (ellipse ? 0.68 : 0.82)))
+      : fitComicText(text, fontFamily, Math.max(8, box.width - 4), Math.max(8, box.height - 2));
 
-    const startFont = clamp(block.bubble ? (block.fontPx || 16) : (block.lineHeight || block.h * 0.8) * 0.86, 12, 30);
-    const maxW = Math.min(Math.max(120, state.naturalW - 12), Math.max(block.bubble ? block.w + 84 : block.w * 1.2 + 36, 156), block.bubble ? 360 : 500);
-    card.style.width = maxW + 'px';
-    const maxH = Math.min(Math.max(100, state.naturalH - 12), Math.max(block.bubble ? block.h * 1.45 + 90 : block.h * 1.45 + 60, 110), 440);
-    if (block.bubble) card.style.minHeight = Math.min(maxH, Math.max(46, Math.round(block.h * 0.8))) + 'px';
-    let chosen = 11;
-    for (let font = startFont; font >= 10; font *= 0.93) {
-      card.style.fontSize = font.toFixed(2) + 'px';
-      if (card.offsetHeight <= maxH || font * 0.93 < 10) { chosen = Math.max(10, font); break; }
+    const card = document.createElement('div');
+    card.className = 'comic-card comic-bubble';
+    card.style.left = box.left.toFixed(2) + 'px';
+    card.style.top = box.top.toFixed(2) + 'px';
+    card.style.width = box.width.toFixed(2) + 'px';
+    card.style.height = box.height.toFixed(2) + 'px';
+    card.style.fontFamily = fontFamily;
+    card.style.fontSize = fit.fontSize.toFixed(2) + 'px';
+    card.style.lineHeight = fit.lineHeight.toFixed(2) + 'px';
+    card.style.background = background.fill;
+    card.style.color = background.text;
+    if (background.dark) card.style.textShadow = '0 1px 2px rgba(0,0,0,0.5)';
+    card.style.borderRadius = ellipse ? '50%' : Math.round(Math.min(box.height * 0.42, Math.max(4, Math.min(box.width, box.height) * (bubble ? 0.22 : 0.4)))) + 'px';
+    for (const line of fit.lines) {
+      const div = document.createElement('div');
+      div.textContent = line;
+      card.appendChild(div);
     }
-    card.style.fontSize = chosen.toFixed(2) + 'px';
-    const height = card.offsetHeight || 32;
-    const cx = block.x + block.w / 2;
-    const cy = block.y + block.h / 2;
-    const left = clamp(cx - maxW / 2, 6, Math.max(6, state.naturalW - maxW - 6));
-    const top = clamp(cy - height / 2, 6, Math.max(6, state.naturalH - height - 6));
-    card.style.left = left.toFixed(2) + 'px';
-    card.style.top = top.toFixed(2) + 'px';
-    card.style.visibility = 'visible';
+    els.cards.appendChild(card);
   }
 
   function updateToolbar() {
@@ -838,6 +1182,13 @@
     state.error = null;
     state.naturalW = 0;
     state.naturalH = 0;
+    state.sampleCanvas = null;
+    state.sampleCtx = null;
+    state.sampleScale = 1;
+    state.sampleData = null;
+    state.floodMarks = null;
+    state.floodStamp = 0;
+    state.floodQueue = null;
     clearCards();
     els.stage.classList.remove('show-original');
   }
@@ -856,6 +1207,13 @@
     state.originalShown = false;
     state.zoom = 1;
     state.error = null;
+    state.sampleCanvas = null;
+    state.sampleCtx = null;
+    state.sampleScale = 1;
+    state.sampleData = null;
+    state.floodMarks = null;
+    state.floodStamp = 0;
+    state.floodQueue = null;
     els.stage.classList.remove('show-original');
     clearCards();
     updateToolbar();

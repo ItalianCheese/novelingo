@@ -3175,24 +3175,26 @@ html[data-theme="light"] .reader-select { color-scheme: light; }
 .comic-card {
   position: absolute;
   z-index: 2;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 7px 10px;
-  border-radius: 11px;
-  background: rgba(13, 16, 30, 0.945);
-  color: #f4f5fb;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  font-weight: 550;
-  line-height: 1.25;
+  padding: 0 2px;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: none;
+  font-weight: 700;
+  line-height: 1.14;
   text-align: center;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  word-break: normal;
+  white-space: pre;
+  overflow: hidden;
   transition: opacity 0.16s ease;
 }
+.comic-card > div { white-space: pre; }
 .comic-stage.show-original .comic-card { opacity: 0; }
 
 @media (max-width: 860px) {

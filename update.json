@@ -1,5 +1,5 @@
 {
-  "version": "2.3.2",
-  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.3.2/NovelLingo_2.3.2_x64-setup.exe",
-  "notes": "Устранено зависание при открытии настроек: автозапуск читается через Win32 Registry API без запуска reg.exe, команды настроек/библиотеки/файлов/захвата стали асинхронными, панель настроек открывается мгновенно."
+  "version": "2.4.0",
+  "url": "https://github.com/ItalianCheese/novelingo/releases/download/v2.4.0/NovelLingo_2.4.0_x64-setup.exe",
+  "notes": "Перевод манги в стиле BallonsTranslator: пузырь очищается цветом фона и в него вписывается перевод, умная группировка строк, авто-подбор шрифта и переносов, без тёмных карточек и наложений."
 }

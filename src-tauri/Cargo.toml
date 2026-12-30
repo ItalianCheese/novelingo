@@ -1,6 +1,6 @@
 [package]
 name = "novelingo"
-version = "2.3.2"
+version = "2.4.0"
 description = "NovelLingo — переводчик веб-новелл и манги"
 authors = ["NovelLingo"]
 edition = "2021"
