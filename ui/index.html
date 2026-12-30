@@ -25,6 +25,7 @@
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M10 3.2l1.9 4.7 4.7 1.9-4.7 1.9L10 16.4l-1.9-4.7-4.7-1.9 4.7-1.9z" fill="currentColor" stroke="none"/><path d="M18.3 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H16"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.6"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.8 7.8 0 0 1 0 10.8"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.8L12 15.3l4.5-4.5M5 19.5h14"/></symbol>
     <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="4" rx="1.4"/><path d="M8 5.5H6.5A2.5 2.5 0 0 0 4 8v10.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V8a2.5 2.5 0 0 0-2.5-2.5H16"/><path d="M8.5 12h7M8.5 16h4.5"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19M9 13h6M9 17h4"/></symbol>
@@ -83,7 +84,7 @@
           </svg>
         </span>
         <span class="brand-name" data-tauri-drag-region>NovelLingo</span>
-        <span class="brand-badge" data-tauri-drag-region>2.2.0</span>
+        <span class="brand-badge" data-tauri-drag-region>2.3.0</span>
       </div>
 
       <div class="titlebar-right">
@@ -344,6 +345,9 @@
                 <button class="icon-btn" id="toLibraryBtn" type="button" title="Сохранить перевод в библиотеку" aria-label="Сохранить перевод в библиотеку" disabled>
                   <svg class="icon"><use href="#i-library"/></svg>
                 </button>
+                <button class="icon-btn" id="ttsBtn" type="button" title="Озвучить перевод" aria-label="Озвучить перевод" disabled>
+                  <svg class="icon"><use href="#i-volume"/></svg>
+                </button>
                 <button class="icon-btn" id="copyBtn" type="button" title="Копировать перевод" aria-label="Копировать перевод" disabled>
                   <svg class="icon icon-copy"><use href="#i-copy"/></svg>
                   <svg class="icon icon-copied"><use href="#i-check"/></svg>
@@ -500,6 +504,10 @@
             </div>
             <div class="reader-tools">
               <select class="reader-select" id="readerChapterSelect" aria-label="Выбор главы"></select>
+              <button class="reader-tool" id="readerSpacingBtn" type="button" title="Межстрочный интервал">Интервал</button>
+              <button class="reader-tool reader-tool-icon" id="readerSpeakBtn" type="button" title="Озвучить главу" aria-label="Озвучить главу">
+                <svg class="icon"><use href="#i-volume"/></svg>
+              </button>
               <button class="reader-tool" id="readerBilingualBtn" type="button" title="Показать оригинал рядом с переводом">Оригинал</button>
               <div class="reader-font-tools" aria-label="Размер шрифта">
                 <button class="reader-tool" id="readerFontDownBtn" type="button" title="Уменьшить шрифт">A−</button>
@@ -859,7 +867,7 @@
       <section class="setting-card setting-about">
         <div class="setting-head">
           <span class="setting-icon"><svg class="icon"><use href="#i-info"/></svg></span>
-          <div><strong>NovelLingo 2.2.0</strong><small>OCR локально · перевод Google Translate · кэш переводов · библиотека SQLite · манга и манхва · бесплатно</small></div>
+          <div><strong>NovelLingo 2.3.0</strong><small>OCR локально · перевод Google Translate · кэш переводов · озвучка · FTS5-поиск · библиотека SQLite · манга и манхва · бесплатно</small></div>
         </div>
         <p class="setting-hint">Скриншот и распознавание остаются на этом компьютере. Во внешний сервис отправляется только распознанный текст. История, настройки и библиотека хранятся локально.</p>
       </section>

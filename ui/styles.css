@@ -3209,3 +3209,6 @@ html[data-theme="light"] .reader-select { color-scheme: light; }
     scroll-behavior: auto !important;
   }
 }
+
+/* v2.3.0: активная озвучка */
+#ttsBtn.is-speaking { color: var(--accent-2, #ff6f91); }

@@ -114,6 +114,7 @@
     hoverBtn: $('hoverBtn'),
     liveBtn: $('liveBtn'),
     toLibraryBtn: $('toLibraryBtn'),
+    ttsBtn: $('ttsBtn'),
     modeNoteText: $('modeNoteText'),
     screenTranslateBtn: $('screenTranslateBtn'),
     screenBtnLabel: $('screenBtnLabel'),
@@ -668,10 +669,60 @@
     els.translateBtn.disabled = length === 0 || length > MAX_CHARS;
   }
 
+  let ttsSpeaking = false;
+
+  function speechSupported() {
+    return typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
+  }
+
+  function setTtsButtonState(speaking) {
+    ttsSpeaking = speaking;
+    if (!els.ttsBtn) return;
+    els.ttsBtn.classList.toggle('is-speaking', speaking);
+    els.ttsBtn.title = speaking ? 'Остановить озвучку' : 'Озвучить перевод';
+  }
+
+  function stopTextTts() {
+    if (speechSupported()) {
+      try { window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
+    }
+    setTtsButtonState(false);
+  }
+
+  function toggleTextTts() {
+    if (!speechSupported()) {
+      toast('Озвучка недоступна в этой системе', 'info');
+      return;
+    }
+    if (ttsSpeaking || window.speechSynthesis.speaking) {
+      stopTextTts();
+      return;
+    }
+    const text = (state.lastOutput || els.outputText.textContent || '').trim();
+    if (!text) {
+      toast('Нет текста для озвучки', 'info');
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'ru-RU';
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+    const voice = (window.speechSynthesis.getVoices() || []).find((v) => /^ru/i.test(v.lang));
+    if (voice) utterance.voice = voice;
+    const finish = () => setTtsButtonState(false);
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    try { window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
+    window.speechSynthesis.speak(utterance);
+    setTtsButtonState(true);
+  }
+
   function enableOutputActions(enabled) {
     els.copyBtn.disabled = !enabled;
     els.saveBtn.disabled = !enabled;
     if (els.toLibraryBtn) els.toLibraryBtn.disabled = !enabled;
+    if (els.ttsBtn) els.ttsBtn.disabled = !enabled;
+    if (!enabled) stopTextTts();
   }
 
   function updateStaleState() {
@@ -715,6 +766,7 @@
   }
 
   function resetOutputToEmpty() {
+    stopTextTts();
     els.outputEmpty.hidden = false;
     els.outputSkeleton.hidden = true;
     els.outputContent.hidden = true;
@@ -2266,7 +2318,20 @@
       if (state.running) return;
       const files = event.dataTransfer && event.dataTransfer.files;
       if (files && files.length) {
-        loadTextFile(files[0], 'Файл «' + files[0].name + '»');
+        const file = files[0];
+        const isImage = /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name) || (file.type || '').indexOf('image/') === 0;
+        const isArchive = /\.(cbz|zip)$/i.test(file.name);
+        if (isImage && window.NovelComicUI && window.NovelComicUI.openFolderFiles) {
+          setMode('comic', true);
+          window.NovelComicUI.openFolderFiles(files);
+          return;
+        }
+        if (isArchive && window.NovelComicUI && window.NovelComicUI.openCbz) {
+          setMode('comic', true);
+          window.NovelComicUI.openCbz(file);
+          return;
+        }
+        loadTextFile(file, 'Файл «' + file.name + '»');
       }
     });
 
@@ -2329,6 +2394,7 @@
     // Результат
     els.copyBtn.addEventListener('click', handleCopy);
     els.saveBtn.addEventListener('click', handleSave);
+    if (els.ttsBtn) els.ttsBtn.addEventListener('click', toggleTextTts);
     els.retryBtn.addEventListener('click', handleRetry);
 
     els.outputWrap.addEventListener('scroll', () => {

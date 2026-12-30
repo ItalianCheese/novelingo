@@ -1,6 +1,6 @@
 [package]
 name = "novelingo"
-version = "2.2.0"
+version = "2.3.0"
 description = "NovelLingo — переводчик веб-новелл и манги"
 authors = ["NovelLingo"]
 edition = "2021"
@@ -19,7 +19,7 @@ rusqlite = { version = "0.32.1", features = ["bundled"] }
 reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls", "gzip"] }
 tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 base64 = "0.22.1"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",

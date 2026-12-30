@@ -12,6 +12,8 @@
 
   const FONT_KEY = 'novelingo.readerFont';
   const BILINGUAL_KEY = 'novelingo.readerBilingual';
+  const SPACING_KEY = 'novelingo.readerSpacing';
+  const SPACING_STEPS = [1.55, 1.8, 2.05];
 
   const els = {
     pane: $('paneLibrary'),
@@ -33,6 +35,8 @@
     readerAuthor: $('readerAuthor'),
     chapterSelect: $('readerChapterSelect'),
     bilingualBtn: $('readerBilingualBtn'),
+    spacingBtn: $('readerSpacingBtn'),
+    speakBtn: $('readerSpeakBtn'),
     fontDown: $('readerFontDownBtn'),
     fontUp: $('readerFontUpBtn'),
     bookmarkBtn: $('readerBookmarkBtn'),
@@ -72,6 +76,7 @@
     currentBook: null,      // полная книга с главами
     currentChapter: null,
     readerFont: 18,
+    readerSpacing: 1.8,
     bilingual: false,
     restoring: false,
     progressTimer: null,
@@ -367,6 +372,8 @@
       const font = Number(localStorage.getItem(FONT_KEY));
       state.readerFont = font >= 14 && font <= 30 ? font : 18;
       state.bilingual = localStorage.getItem(BILINGUAL_KEY) === '1';
+      const spacing = Number(localStorage.getItem(SPACING_KEY));
+      state.readerSpacing = SPACING_STEPS.indexOf(spacing) !== -1 ? spacing : 1.8;
     } catch (_) { /* ignore */ }
   }
 
@@ -374,7 +381,50 @@
     try {
       localStorage.setItem(FONT_KEY, String(state.readerFont));
       localStorage.setItem(BILINGUAL_KEY, state.bilingual ? '1' : '0');
+      localStorage.setItem(SPACING_KEY, String(state.readerSpacing));
     } catch (_) { /* ignore */ }
+  }
+
+  let readerSpeechActive = false;
+
+  function speechSupported() {
+    return typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
+  }
+
+  function setReaderSpeechUi(active) {
+    readerSpeechActive = active;
+    if (!els.speakBtn) return;
+    els.speakBtn.classList.toggle('is-active', active);
+    els.speakBtn.title = active ? 'Остановить озвучку' : 'Озвучить главу';
+  }
+
+  function stopReaderSpeech() {
+    if (speechSupported()) {
+      try { window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
+    }
+    setReaderSpeechUi(false);
+  }
+
+  function toggleReaderSpeech() {
+    if (!speechSupported()) { toast('Озвучка недоступна в этой системе', 'info'); return; }
+    if (readerSpeechActive || window.speechSynthesis.speaking) { stopReaderSpeech(); return; }
+    const chapter = state.currentChapter;
+    if (!chapter) return;
+    const paragraphs = Epub.splitParagraphs(chapter.out || '') || [];
+    const original = Epub.splitParagraphs(chapter.src || '') || [];
+    const text = (paragraphs.length ? paragraphs : original).join('\n').trim();
+    if (!text) { toast('В этой главе нет текста для озвучки', 'info'); return; }
+    try { window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = chapter.out ? 'ru-RU' : 'en-US';
+    utterance.rate = 1.0;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const voice = voices.find((v) => (chapter.out ? /^ru/i : /^en/i).test(v.lang));
+    if (voice) utterance.voice = voice;
+    utterance.onend = () => setReaderSpeechUi(false);
+    utterance.onerror = () => setReaderSpeechUi(false);
+    window.speechSynthesis.speak(utterance);
+    setReaderSpeechUi(true);
   }
 
   function updateReaderTools() {
@@ -382,7 +432,12 @@
       els.bilingualBtn.classList.toggle('is-active', state.bilingual);
       els.bilingualBtn.title = state.bilingual ? 'Скрыть оригинал' : 'Показать оригинал рядом с переводом';
     }
-    if (els.readerText) els.readerText.style.fontSize = state.readerFont + 'px';
+    if (els.readerText) {
+      els.readerText.style.fontSize = state.readerFont + 'px';
+      els.readerText.style.lineHeight = String(state.readerSpacing);
+    }
+    if (els.spacingBtn) els.spacingBtn.title = 'Межстрочный интервал: ' + state.readerSpacing;
+    if (els.speakBtn) els.speakBtn.classList.toggle('is-active', readerSpeechActive);
     if (els.bookmarkBtn && state.currentChapter) {
       els.bookmarkBtn.classList.toggle('is-active', Boolean(state.currentChapter.bookmarked));
       els.bookmarkBtn.title = state.currentChapter.bookmarked ? 'Убрать закладку' : 'Поставить закладку';
@@ -432,6 +487,7 @@
 
   async function loadChapter(chapterId, options) {
     if (!state.currentBook) return;
+    stopReaderSpeech();
     const opts = options || {};
     let chapter;
     try {
@@ -497,6 +553,7 @@
   }
 
   function closeReader() {
+    stopReaderSpeech();
     state.readerOpen = false;
     state.currentBook = null;
     state.currentChapter = null;
@@ -798,6 +855,15 @@
         updateReaderTools();
       });
     }
+    if (els.spacingBtn) {
+      els.spacingBtn.addEventListener('click', () => {
+        const index = SPACING_STEPS.indexOf(state.readerSpacing);
+        state.readerSpacing = SPACING_STEPS[(index + 1) % SPACING_STEPS.length];
+        saveReaderPrefs();
+        updateReaderTools();
+      });
+    }
+    if (els.speakBtn) els.speakBtn.addEventListener('click', toggleReaderSpeech);
     if (els.fontDown) {
       els.fontDown.addEventListener('click', () => {
         state.readerFont = Math.max(14, state.readerFont - 2);

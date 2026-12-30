@@ -1078,6 +1078,18 @@ fn encode_png_data_url(img: &image::RgbaImage) -> Result<String, String> {
     Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
 }
 
+/// Быстрое JPEG-кодирование кадров субтитров: в разы быстрее PNG при том же качестве OCR.
+fn encode_jpeg_data_url(img: &image::RgbaImage, quality: u8) -> Result<String, String> {
+    let rgb = image::DynamicImage::ImageRgba8(img.clone()).to_rgb8();
+    let mut bytes = Vec::new();
+    let mut cursor = Cursor::new(&mut bytes);
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, quality);
+    encoder
+        .encode(&rgb, img.width(), img.height(), image::ExtendedColorType::Rgb8)
+        .map_err(|e| format!("Не удалось сохранить кадр субтитров: {e}"))?;
+    Ok(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
 fn capture_screen() -> Result<ScreenShot, String> {
     let (x, y, w, h) = virtual_screen_bounds()?;
     let image = capture_region(x, y, w, h, false)?;
@@ -1319,7 +1331,7 @@ fn live_capture(
     if !last_signature.is_empty() && signature == last_signature {
         return Ok(LiveFrame { unchanged: true, signature: None, session: None });
     }
-    let data_url = encode_png_data_url(&img).map_err(|e| format!("Не удалось сохранить кадр субтитров: {e}"))?;
+    let data_url = encode_jpeg_data_url(&img, 82)?;
     let mut capture = state.capture.lock().unwrap();
     capture.next_id += 1;
     let id = capture.next_id;
@@ -1779,6 +1791,21 @@ CREATE TABLE IF NOT EXISTS translation_cache (
 CREATE INDEX IF NOT EXISTS idx_translation_cache_used ON translation_cache(last_used_at);
 "#;
 
+/// Полнотекстовый поиск FTS5. Если сборка SQLite без FTS5 — просто игнорируем,
+/// поиск автоматически откатится на обычный перебор глав.
+const FTS_SCHEMA: &str = r#"
+CREATE VIRTUAL TABLE IF NOT EXISTS chapters_fts USING fts5(
+    chapter_id UNINDEXED,
+    book_id UNINDEXED,
+    chapter_title,
+    src,
+    out,
+    book_title,
+    author,
+    tokenize = 'unicode61'
+);
+"#;
+
 fn open_library(app: &AppHandle) -> Result<rusqlite::Connection, String> {
     let dir = data_dir(app)?;
     let path = dir.join("library.sqlite3");
@@ -1787,7 +1814,62 @@ fn open_library(app: &AppHandle) -> Result<rusqlite::Connection, String> {
     // WAL ускоряет параллельные чтения и запись библиотеки и кэша переводов.
     let _ = conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
     conn.execute_batch(LIBRARY_SCHEMA).map_err(|e| format!("Не удалось подготовить библиотеку: {e}"))?;
+    let _ = conn.execute_batch(FTS_SCHEMA);
+    fts_sync_if_needed(&conn);
     Ok(conn)
+}
+
+fn fts_table_exists(conn: &rusqlite::Connection) -> bool {
+    conn.prepare("SELECT 1 FROM chapters_fts LIMIT 0").is_ok()
+}
+
+fn fts_rebuild(conn: &rusqlite::Connection) {
+    if !fts_table_exists(conn) { return; }
+    let _ = conn.execute("DELETE FROM chapters_fts", []);
+    let _ = conn.execute(
+        "INSERT INTO chapters_fts (chapter_id, book_id, chapter_title, src, out, book_title, author) \
+         SELECT c.id, c.book_id, c.title, c.src, c.out, b.title, b.author FROM chapters c JOIN books b ON b.id = c.book_id",
+        [],
+    );
+}
+
+fn fts_sync_if_needed(conn: &rusqlite::Connection) {
+    if !fts_table_exists(conn) { return; }
+    let fts_count: i64 = conn.query_row("SELECT COUNT(*) FROM chapters_fts", [], |r| r.get(0)).unwrap_or(-1);
+    let chapters_count: i64 = conn.query_row("SELECT COUNT(*) FROM chapters", [], |r| r.get(0)).unwrap_or(-2);
+    if fts_count != chapters_count {
+        fts_rebuild(conn);
+    }
+}
+
+fn fts_refresh_chapter(conn: &rusqlite::Connection, chapter_id: &str) {
+    if !fts_table_exists(conn) { return; }
+    let _ = conn.execute("DELETE FROM chapters_fts WHERE chapter_id = ?1", [chapter_id]);
+    let _ = conn.execute(
+        "INSERT INTO chapters_fts (chapter_id, book_id, chapter_title, src, out, book_title, author) \
+         SELECT c.id, c.book_id, c.title, c.src, c.out, b.title, b.author FROM chapters c JOIN books b ON b.id = c.book_id WHERE c.id = ?1",
+        [chapter_id],
+    );
+}
+
+fn fts_remove_chapter(conn: &rusqlite::Connection, chapter_id: &str) {
+    if !fts_table_exists(conn) { return; }
+    let _ = conn.execute("DELETE FROM chapters_fts WHERE chapter_id = ?1", [chapter_id]);
+}
+
+fn fts_remove_book(conn: &rusqlite::Connection, book_id: &str) {
+    if !fts_table_exists(conn) { return; }
+    let _ = conn.execute("DELETE FROM chapters_fts WHERE book_id = ?1", [book_id]);
+}
+
+fn fts_refresh_book(conn: &rusqlite::Connection, book_id: &str) {
+    if !fts_table_exists(conn) { return; }
+    let _ = conn.execute("DELETE FROM chapters_fts WHERE book_id = ?1", [book_id]);
+    let _ = conn.execute(
+        "INSERT INTO chapters_fts (chapter_id, book_id, chapter_title, src, out, book_title, author) \
+         SELECT c.id, c.book_id, c.title, c.src, c.out, b.title, b.author FROM chapters c JOIN books b ON b.id = c.book_id WHERE c.book_id = ?1",
+        [book_id],
+    );
 }
 
 static UID_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -2051,8 +2133,10 @@ fn db_add_book(conn: &mut rusqlite::Connection, book: BookInput) -> Result<BookD
     )
     .map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     let mut first_chapter: Option<String> = None;
+    let mut chapter_ids = Vec::new();
     for (idx, chapter) in book.chapters.into_iter().enumerate() {
         let cid = chapter.id.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| gen_id("c"));
+        chapter_ids.push(cid.clone());
         if first_chapter.is_none() {
             first_chapter = Some(cid.clone());
         }
@@ -2083,6 +2167,9 @@ fn db_add_book(conn: &mut rusqlite::Connection, book: BookInput) -> Result<BookD
             .map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     }
     tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+    for cid in &chapter_ids {
+        fts_refresh_chapter(conn, cid);
+    }
     load_book_meta(conn, &id)
 }
 
@@ -2120,6 +2207,7 @@ fn db_add_chapter(conn: &mut rusqlite::Connection, book_id: &str, chapter: Chapt
         tx.execute("UPDATE books SET last_chapter_id = ?1 WHERE id = ?2", rusqlite::params![first, book_id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     }
     tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+    fts_refresh_chapter(conn, &cid);
     load_book_meta(conn, book_id)
 }
 
@@ -2127,11 +2215,14 @@ fn db_delete_book(conn: &mut rusqlite::Connection, id: &str) -> Result<(), Strin
     let tx = conn.transaction().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     tx.execute("DELETE FROM chapters WHERE book_id = ?1", [id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     tx.execute("DELETE FROM books WHERE id = ?1", [id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
-    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))
+    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+    fts_remove_book(conn, id);
+    Ok(())
 }
 
 fn db_update_book(conn: &mut rusqlite::Connection, id: &str, title: Option<String>, author: Option<String>, last_chapter_id: Option<String>) -> Result<(), String> {
     let now = now_ms();
+    let mut searchable_changed = false;
     let tx = conn.transaction().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     let exists: i64 = tx.query_row("SELECT COUNT(*) FROM books WHERE id = ?1", [id], |row| row.get(0)).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     if exists == 0 {
@@ -2140,9 +2231,11 @@ fn db_update_book(conn: &mut rusqlite::Connection, id: &str, title: Option<Strin
     if let Some(title) = title {
         let title = if title.trim().is_empty() { "Без названия".to_string() } else { title };
         tx.execute("UPDATE books SET title = ?1, updated_at = ?2 WHERE id = ?3", rusqlite::params![title, now, id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+        searchable_changed = true;
     }
     if let Some(author) = author {
         tx.execute("UPDATE books SET author = ?1, updated_at = ?2 WHERE id = ?3", rusqlite::params![author, now, id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+        searchable_changed = true;
     }
     if let Some(last) = last_chapter_id {
         let belongs: i64 = tx.query_row("SELECT COUNT(*) FROM chapters WHERE id = ?1 AND book_id = ?2", rusqlite::params![last, id], |row| row.get(0)).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
@@ -2150,23 +2243,35 @@ fn db_update_book(conn: &mut rusqlite::Connection, id: &str, title: Option<Strin
             tx.execute("UPDATE books SET last_chapter_id = ?1, updated_at = ?2 WHERE id = ?3", rusqlite::params![last, now, id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
         }
     }
-    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))
+    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+    if searchable_changed {
+        fts_refresh_book(conn, id);
+    }
+    Ok(())
 }
 
 fn db_update_chapter(conn: &mut rusqlite::Connection, id: &str, title: Option<String>, src: Option<String>, out: Option<String>) -> Result<(), String> {
     let now = now_ms();
+    let mut searchable_changed = false;
     let tx = conn.transaction().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     if let Some(title) = title {
         let title = if title.trim().is_empty() { "Без названия".to_string() } else { title };
         tx.execute("UPDATE chapters SET title = ?1, updated_at = ?2 WHERE id = ?3", rusqlite::params![title, now, id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+        searchable_changed = true;
     }
     if let Some(src) = src {
         tx.execute("UPDATE chapters SET src = ?1, updated_at = ?2 WHERE id = ?3", rusqlite::params![src, now, id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+        searchable_changed = true;
     }
     if let Some(out) = out {
         tx.execute("UPDATE chapters SET out = ?1, updated_at = ?2 WHERE id = ?3", rusqlite::params![out, now, id]).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+        searchable_changed = true;
     }
-    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))
+    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+    if searchable_changed {
+        fts_refresh_chapter(conn, id);
+    }
+    Ok(())
 }
 
 fn db_delete_chapter(conn: &mut rusqlite::Connection, id: &str) -> Result<(), String> {
@@ -2186,7 +2291,9 @@ fn db_delete_chapter(conn: &mut rusqlite::Connection, id: &str) -> Result<(), St
             rusqlite::params![id, next, now_ms(), book_id],
         ).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     }
-    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))
+    tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+    fts_remove_chapter(conn, id);
+    Ok(())
 }
 
 fn db_set_progress(conn: &rusqlite::Connection, id: &str, progress: f64) -> Result<(), String> {
@@ -2218,11 +2325,89 @@ fn make_snippet(text: &str, q: &str) -> String {
     snippet
 }
 
+#[allow(clippy::too_many_arguments)]
+fn search_hit_from_fields(chapter_id: &str, book_id: &str, chapter_title: &str, book_title: &str, src: &str, out: &str, author: &str, q: &str) -> Option<SearchHit> {
+    let fields = [
+        ("translation", out),
+        ("original", src),
+        ("chapter", chapter_title),
+        ("book", book_title),
+        ("author", author),
+    ];
+    for (field, text) in fields {
+        if text.to_lowercase().contains(q) {
+            return Some(SearchHit {
+                book_id: book_id.to_string(),
+                book_title: book_title.to_string(),
+                chapter_id: chapter_id.to_string(),
+                chapter_title: chapter_title.to_string(),
+                snippet: make_snippet(text, q),
+                field: field.to_string(),
+            });
+        }
+    }
+    None
+}
+
+fn search_hit_for_chapter(conn: &rusqlite::Connection, chapter_id: &str, q: &str) -> Option<SearchHit> {
+    let row = conn
+        .query_row(
+            "SELECT c.id, c.book_id, c.title, b.title, c.src, c.out, b.author FROM chapters c JOIN books b ON b.id = c.book_id WHERE c.id = ?1",
+            [chapter_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                ))
+            },
+        )
+        .ok()?;
+    search_hit_from_fields(&row.0, &row.1, &row.2, &row.3, &row.4, &row.5, &row.6, q)
+}
+
 fn db_search(conn: &rusqlite::Connection, query: &str) -> Result<Vec<SearchHit>, String> {
     let q = query.trim().to_lowercase();
     if q.chars().count() < 2 {
         return Ok(Vec::new());
     }
+    // Быстрый путь: полнотекстовый индекс FTS5 (префиксный поиск по словам).
+    if fts_table_exists(conn) {
+        let tokens: Vec<String> = q
+            .split_whitespace()
+            .filter(|t| t.chars().any(|c| c.is_alphanumeric()))
+            .map(|t| format!("\"{}\"*", t.replace('"', "")))
+            .collect();
+        if !tokens.is_empty() {
+            let fts_query = tokens.join(" ");
+            let ids: Vec<String> = conn
+                .prepare("SELECT chapter_id FROM chapters_fts WHERE chapters_fts MATCH ?1 ORDER BY rank LIMIT 300")
+                .ok()
+                .and_then(|mut stmt| {
+                    stmt.query_map([&fts_query], |row| row.get::<_, String>(0))
+                        .ok()
+                        .map(|rows| rows.filter_map(|r| r.ok()).collect())
+                })
+                .unwrap_or_default();
+            let mut hits = Vec::new();
+            for id in ids {
+                if let Some(hit) = search_hit_for_chapter(conn, &id, &q) {
+                    hits.push(hit);
+                    if hits.len() >= 60 {
+                        break;
+                    }
+                }
+            }
+            if !hits.is_empty() {
+                return Ok(hits);
+            }
+        }
+    }
+    // Резерв: перебор глав (подстроки внутри слов, сборки без FTS5).
     let mut stmt = conn
         .prepare("SELECT c.id, c.book_id, c.title, b.title, c.src, c.out, b.author FROM chapters c JOIN books b ON b.id = c.book_id ORDER BY b.updated_at DESC, c.idx ASC")
         .map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
@@ -2242,28 +2427,11 @@ fn db_search(conn: &rusqlite::Connection, query: &str) -> Result<Vec<SearchHit>,
     let mut hits = Vec::new();
     for row in rows {
         let (chapter_id, book_id, chapter_title, book_title, src, out, author) = row.map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
-        let fields = [
-            ("translation", out.as_str()),
-            ("original", src.as_str()),
-            ("chapter", chapter_title.as_str()),
-            ("book", book_title.as_str()),
-            ("author", author.as_str()),
-        ];
-        for (field, text) in fields {
-            if text.to_lowercase().contains(&q) {
-                hits.push(SearchHit {
-                    book_id: book_id.clone(),
-                    book_title: book_title.clone(),
-                    chapter_id: chapter_id.clone(),
-                    chapter_title: chapter_title.clone(),
-                    snippet: make_snippet(text, &q),
-                    field: field.to_string(),
-                });
+        if let Some(hit) = search_hit_from_fields(&chapter_id, &book_id, &chapter_title, &book_title, &src, &out, &author, &q) {
+            hits.push(hit);
+            if hits.len() >= 60 {
                 break;
             }
-        }
-        if hits.len() >= 60 {
-            break;
         }
     }
     Ok(hits)
@@ -2343,6 +2511,7 @@ fn db_import_json(conn: &mut rusqlite::Connection, json: &str, replace: bool) ->
         ).map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
     }
     tx.commit().map_err(|e| format!("Не удалось открыть библиотеку: {e}"))?;
+    fts_rebuild(conn);
     Ok(count)
 }
 
@@ -2459,7 +2628,10 @@ fn create_tray(app: &AppHandle) -> Result<(), String> {
     let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>).map_err(|e| format!("Не удалось создать иконку в трее: {e}"))?;
     let menu = Menu::with_items(app, &[&open, &sep1, &select, &full, &repeat, &hover, &clipboard, &live, &stop, &chapter, &sep2, &quit])
         .map_err(|e| format!("Не удалось создать иконку в трее: {e}"))?;
-    let mut builder = TrayIconBuilder::with_id("novelingo-tray")
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+        .map_err(|e| format!("Не удалось создать иконку в трее: {e}"))?;
+    TrayIconBuilder::with_id("novelingo-tray")
+        .icon(icon)
         .tooltip("NovelLingo — переводчик веб-новелл")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -2468,11 +2640,9 @@ fn create_tray(app: &AppHandle) -> Result<(), String> {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 show_main(tray.app_handle());
             }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
-    builder.build(app).map_err(|e| format!("Не удалось создать иконку в трее: {e}"))?;
+        })
+        .build(app)
+        .map_err(|e| format!("Не удалось создать иконку в трее: {e}"))?;
     Ok(())
 }
 
@@ -2580,7 +2750,51 @@ mod tests {
     fn memory_db() -> rusqlite::Connection {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch(LIBRARY_SCHEMA).unwrap();
+        conn.execute_batch(FTS_SCHEMA).unwrap();
         conn
+    }
+
+    #[test]
+    fn fts5_search_index_stays_in_sync_with_changes() {
+        let mut conn = memory_db();
+        assert!(fts_table_exists(&conn));
+        db_add_book(&mut conn, sample_book("b1")).unwrap();
+        let indexed: i64 = conn.query_row("SELECT COUNT(*) FROM chapters_fts WHERE chapters_fts MATCH '\"brown\"*'", [], |r| r.get(0)).unwrap();
+        assert_eq!(indexed, 1);
+        // Префиксный поиск через FTS5.
+        let hits = db_search(&conn, "brow").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].field, "original");
+        // Обновление перевода обновляет индекс.
+        db_update_chapter(&mut conn, "c1", None, None, Some("Дракон сторожит мост".into())).unwrap();
+        let hits = db_search(&conn, "дракон").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].field, "translation");
+        // Переименование книги обновляет book_title в индексе.
+        db_update_book(&mut conn, "b1", Some("Новое имя книги".into()), None, None).unwrap();
+        let hits = db_search(&conn, "имя").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].field, "book");
+        // Удаление главы убирает её из индекса.
+        db_delete_chapter(&mut conn, "c1").unwrap();
+        assert!(db_search(&conn, "дракон").unwrap().is_empty());
+        let indexed: i64 = conn.query_row("SELECT COUNT(*) FROM chapters_fts", [], |r| r.get(0)).unwrap();
+        assert_eq!(indexed, 0);
+        // Импорт перестраивает индекс.
+        let json = r#"{"books":[{"id":"bx","title":"Импорт","author":"Автор","sourceLang":"en","chapters":[{"id":"cx","title":"Гл","src":"imported unicorn text","out":"единорог"}]}]}"#;
+        assert_eq!(db_import_json(&mut conn, json, true).unwrap(), 1);
+        let hits = db_search(&conn, "единорог").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].field, "translation");
+    }
+
+    #[test]
+    fn live_frame_jpeg_encoder_produces_data_url() {
+        let img = image::RgbaImage::from_pixel(64, 32, image::Rgba([120, 80, 200, 255]));
+        let url = encode_jpeg_data_url(&img, 82).unwrap();
+        assert!(url.starts_with("data:image/jpeg;base64,"));
+        assert!(url.len() > 200);
+        assert!(url.len() < 20000);
     }
 
     fn sample_book(id: &str) -> BookInput {

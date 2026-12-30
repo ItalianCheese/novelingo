@@ -1043,7 +1043,7 @@
       .filter((f) => IMAGE_RE.test(f.name) && !f.name.startsWith('._') && !/(^|\/)\._/.test(f.webkitRelativePath || ''))
       .sort((a, b) => naturalCompare(a.webkitRelativePath || a.name, b.webkitRelativePath || b.name));
     if (!files.length) { toast('В папке не найдено изображений', 'error'); return; }
-    const folder = (files[0].webkitRelativePath || '').split('/')[0] || 'папка';
+    const folder = (files[0].webkitRelativePath || '').split('/')[0] || (files.length === 1 ? files[0].name : 'папка');
     const pages = files.map((f) => ({ name: f.webkitRelativePath || f.name, url: URL.createObjectURL(f) }));
     setPages(pages, folder);
   }
