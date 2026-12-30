@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>NovelLingo — переводчик веб-новелл</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Иконки -->
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.4 2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.2v2.1M12 19.7v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.2 12h2.1M19.7 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.6 14.1A8.6 8.6 0 0 1 9.9 3.4a8.6 8.6 0 1 0 10.7 10.7z"/></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><rect x="4.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M8.5 8.5V6A2.5 2.5 0 0 1 11 3.5h7.5A2.5 2.5 0 0 1 21 6v7.5a2.5 2.5 0 0 1-2.5 2.5H16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6.5 9.5L12 15l5.5-5.5"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12.5 20h8.5M16.7 3.6a2.1 2.1 0 0 1 3 3L7.2 19.1l-4.1 1.1 1.1-4.1z"/><path d="M14.7 5.6l3.7 3.7"/></symbol>
+    <symbol id="i-translate" viewBox="0 0 24 24"><path d="M3.5 5.5h8M7.5 3.5v2M5.7 5.5c.5 3.2 2.4 6.2 5.3 8.2M11.2 5.5c-.8 3.8-3.2 7.2-6.9 9.2M13 20.5l3.9-9.2 3.9 9.2M14.3 17.5h5.3"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M10 3.2l1.9 4.7 4.7 1.9-4.7 1.9L10 16.4l-1.9-4.7-4.7-1.9 4.7-1.9z" fill="currentColor" stroke="none"/><path d="M18.3 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H16"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.8L12 15.3l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="4" rx="1.4"/><path d="M8 5.5H6.5A2.5 2.5 0 0 0 4 8v10.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V8a2.5 2.5 0 0 0-2.5-2.5H16"/><path d="M8.5 12h7M8.5 16h4.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.6h.01"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 0 0 5.5 7L4 8.5M4 4.5v4h4M4 12.5A8 8 0 0 0 18.5 17l1.5-1.5M20 19.5v-4h-4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.8l2 2.5H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19.5h14"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 20.5h8M12 17v3.5"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h7M15 7h5M4 17h1M9 17h11"/><circle cx="13" cy="7" r="2"/><circle cx="7" cy="17" r="2"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M7.1 6.3a8 8 0 1 0 9.8 0"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 4.8 7.3 4.2 4 5v13.5c3.3-.8 6-.2 8 1.5 2-1.7 4.7-2.3 8-1.5V5c-3.3-.8-6-.2-8 1.5z"/><path d="M12 6.5V20"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4.5h4v15H4zM10 4.5h4v15h-4z"/><path d="M16.2 5.4l3.4-.9 3.2 14.2-3.4.8z"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19.5 12h-15M10.5 6l-6 6 6 6"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-caption" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M6.5 15h5M13.5 15h4.5M7 11h4M13 11h4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="M4 17l5.2-4.6 3.8 3.3 2.8-2.4L20 17"/></symbol>
+  </svg>
+
+  <!-- Декоративный фон -->
+  <div class="backdrop" aria-hidden="true">
+    <div class="aurora aurora-1"></div>
+    <div class="aurora aurora-2"></div>
+    <div class="aurora aurora-3"></div>
+    <div class="aurora aurora-4"></div>
+    <div class="backdrop-dots"></div>
+  </div>
+
+  <div class="app" id="app">
+    <!-- Титульная панель -->
+    <header class="titlebar" id="titlebar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <span class="brand-mark" data-tauri-drag-region>
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#6D5CFF"/>
+                <stop offset="0.55" stop-color="#EE5C9E"/>
+                <stop offset="1" stop-color="#FFAC60"/>
+              </linearGradient>
+            </defs>
+            <rect x="0.5" y="0.5" width="27" height="27" rx="8" fill="url(#brandGrad)"/>
+            <path d="M13.4 9.8c-1.4-1.2-3.5-1.6-5.7-1.1v9c2.2-.5 4.3-.1 5.7 1.1z" fill="#fff"/>
+            <path d="M14.6 9.8c1.4-1.2 3.5-1.6 5.7-1.1v9c-2.2-.5-4.3-.1-5.7 1.1z" fill="#fff" opacity=".88"/>
+            <path d="M21.6 3.8l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#FFE28A"/>
+            <path d="M24 9.4l.45 1.05 1.05.45-1.05.45L24 12.4l-.45-1.05-1.05-.45 1.05-.45z" fill="#FFE28A" opacity=".9"/>
+          </svg>
+        </span>
+        <span class="brand-name" data-tauri-drag-region>NovelLingo</span>
+        <span class="brand-badge" data-tauri-drag-region>2.2.0</span>
+      </div>
+
+      <div class="titlebar-right">
+        <button class="tb-pill" id="historyBtn" type="button" aria-expanded="false" aria-controls="historyDrawer" title="История переводов">
+          <svg class="icon"><use href="#i-clock"/></svg>
+          <span>История</span>
+          <span class="tb-count" id="historyCount" hidden>0</span>
+        </button>
+        <button class="tb-icon" id="themeBtn" type="button" title="Переключить тему" aria-label="Переключить тему">
+          <svg class="icon icon-sun"><use href="#i-sun"/></svg>
+          <svg class="icon icon-moon"><use href="#i-moon"/></svg>
+        </button>
+        <button class="tb-icon" id="settingsBtn" type="button" aria-expanded="false" aria-controls="settingsDrawer" title="Настройки" aria-label="Настройки">
+          <svg class="icon"><use href="#i-sliders"/></svg>
+        </button>
+        <div class="tb-sep" aria-hidden="true"></div>
+        <div class="win-controls">
+          <button class="win-btn" id="winMin" type="button" title="Свернуть" aria-label="Свернуть окно">
+            <svg class="icon"><use href="#i-min"/></svg>
+          </button>
+          <button class="win-btn" id="winMax" type="button" title="Развернуть" aria-label="Развернуть окно">
+            <svg class="icon" id="winMaxIcon"><use href="#i-max"/></svg>
+          </button>
+          <button class="win-btn win-close" id="winClose" type="button" title="Свернуть в трей" aria-label="Свернуть в трей">
+            <svg class="icon"><use href="#i-close"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Переключатель режимов -->
+      <div class="modebar">
+        <div class="mode-tabs" role="tablist" aria-label="Режим работы">
+          <button class="mode-tab is-active" id="tabBtnScreen" type="button" role="tab" aria-selected="true" aria-controls="paneScreen">
+            <svg class="icon"><use href="#i-monitor"/></svg><span>Экран</span>
+          </button>
+          <button class="mode-tab" id="tabBtnText" type="button" role="tab" aria-selected="false" aria-controls="paneText">
+            <svg class="icon"><use href="#i-pen"/></svg><span>Текст</span>
+          </button>
+          <button class="mode-tab" id="tabBtnLibrary" type="button" role="tab" aria-selected="false" aria-controls="paneLibrary">
+            <svg class="icon"><use href="#i-library"/></svg><span>Библиотека</span>
+          </button>
+          <button class="mode-tab" id="tabBtnComic" type="button" role="tab" aria-selected="false" aria-controls="paneComic">
+            <svg class="icon"><use href="#i-image"/></svg><span>Манга</span>
+          </button>
+        </div>
+        <div class="mode-note" id="modeNote"><span class="mode-note-dot"></span><span id="modeNoteText">Сворачивается в трей · Ctrl+Alt+T работает из любого приложения</span></div>
+      </div>
+
+      <!-- Режим «Экран» -->
+      <section class="tab-pane pane-screen" id="paneScreen" role="tabpanel" aria-labelledby="tabBtnScreen">
+        <section class="hero hero-screen">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>Перевод по экрану</div>
+            <h1>Перевод <span class="grad-text">прямо поверх</span> страницы</h1>
+            <p class="hero-sub">Выделите текст на экране — распознаем и вставим перевод на то же место. А ещё можно собрать главу целиком, перевести абзац под курсором или включить субтитры.</p>
+          </div>
+          <div class="hero-action">
+            <button class="btn-translate btn-screen" id="screenTranslateBtn" type="button">
+              <span class="btn-icon-wrap"><svg class="icon icon-go"><use href="#i-monitor"/></svg></span>
+              <span class="btn-label" id="screenBtnLabel">Перевести экран</span>
+              <kbd class="btn-kbd js-hotkey">Ctrl+Alt+T</kbd>
+            </button>
+            <div class="hero-meta"><span class="status-dot"></span>Поверх любого приложения · бесплатно</div>
+          </div>
+        </section>
+
+        <div class="screen-layout">
+          <div class="screen-showcase" aria-hidden="true">
+            <div class="show-window">
+              <div class="show-bar">
+                <span class="show-dots"><i></i><i></i><i></i></span>
+                <span class="show-url">webnovel · chapter 14</span>
+              </div>
+              <div class="show-page">
+                <div class="show-kicker">CHAPTER 14</div>
+                <div class="show-en-title">The Lantern Keeper of Veyra</div>
+                <p class="show-en">The morning sun rose over the quiet village of Veyra, painting the rooftops in gold. Elian pulled his cloak tighter and looked at the letter in his hand.</p>
+                <div class="show-replaced">
+                  <span class="show-badge"><svg class="icon"><use href="#i-sparkles"/></svg>Перевод вставлен на место оригинала</span>
+                  <div class="show-ru-title">Хранитель фонарей Вейры</div>
+                  <p class="show-ru">Утреннее солнце поднялось над тихой деревней Вейра, окрасив крыши в золото. Элиан плотнее запахнул плащ и посмотрел на письмо в своей руке.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="screen-info">
+            <div class="info-block">
+              <div class="eyebrow eyebrow-small"><span class="eyebrow-dot"></span>Как это работает</div>
+              <h2 class="info-title">Три шага до перевода</h2>
+              <ol class="steps">
+                <li>
+                  <span class="step-num">1</span>
+                  <div><strong>Нажмите «Перевести экран»</strong><span>Или горячую клавишу <kbd class="js-hotkey">Ctrl+Alt+T</kbd> в любом приложении. Окно на миг скроется, экран замрёт.</span></div>
+                </li>
+                <li>
+                  <span class="step-num">2</span>
+                  <div><strong>Выделите текст</strong><span>Протяните рамку вокруг абзаца. <kbd>Enter</kbd> — весь экран, <kbd class="js-hotkey-full inline-inline-hotkey">Ctrl+Alt+F</kbd> — сразу весь экран без выделения.</span></div>
+                </li>
+                <li>
+                  <span class="step-num">3</span>
+                  <div><strong>Читайте перевод на месте оригинала</strong><span>Текст встанет прямо поверх исходного. <kbd>Esc</kbd> — вернуться к странице, <kbd>Пробел</kbd> — показать оригинал.</span></div>
+                </li>
+              </ol>
+            </div>
+
+            <div class="screen-options">
+              <label class="screen-lang" for="screenLang">
+                <span class="screen-lang-icon"><svg class="icon"><use href="#i-globe"/></svg></span>
+                <span class="screen-lang-copy">
+                  <strong>Язык текста на экране</strong>
+                  <small>Авто определяет английский, испанский, китайский, японский и корейский</small>
+                </span>
+                <span class="screen-lang-select">
+                  <select id="screenLang" aria-label="Язык текста на экране">
+                    <option value="auto">Авто</option>
+                    <option value="en">English</option>
+                    <option value="es">Español</option>
+                    <option value="zh-CN">中文</option>
+                    <option value="ja">日本語</option>
+                    <option value="ko">한국어</option>
+                  </select>
+                  <svg class="icon"><use href="#i-chevron"/></svg>
+                </span>
+              </label>
+              <div class="screen-chips">
+                <span class="mini-chip"><svg class="icon"><use href="#i-monitor"/></svg>EN · ES · 中文 · 日本語 · 한국어 → RU</span>
+                <span class="mini-chip"><svg class="icon"><use href="#i-info"/></svg>Скриншот обрабатывается локально</span>
+                <button class="mini-chip mini-chip-action" id="fullScreenBtn" type="button" title="Сразу перевести весь экран, без выделения">
+                  <svg class="icon"><use href="#i-crop"/></svg><span><kbd class="js-hotkey-full">Ctrl+Alt+F</kbd> весь экран</span>
+                </button>
+                <button class="mini-chip mini-chip-action" id="repeatRegionBtn" type="button" title="Перевести ту же область заново — удобно после прокрутки страницы">
+                  <svg class="icon"><use href="#i-refresh"/></svg><span><kbd class="js-hotkey-repeat">Ctrl+Alt+R</kbd> повторить область</span>
+                </button>
+                <button class="mini-chip mini-chip-action mini-chip-accent" id="collectChapterBtn" type="button" title="Выделить область главы — NovelLingo сам прокрутит страницу, склеит абзацы, переведёт и сохранит главу">
+                  <svg class="icon"><use href="#i-layers"/></svg><span><kbd class="js-hotkey-chapter">Ctrl+Alt+C</kbd> собрать главу целиком</span>
+                </button>
+                <button class="mini-chip mini-chip-action" id="hoverBtn" type="button" title="Перевести абзац под курсором мыши, не выделяя область">
+                  <svg class="icon"><use href="#i-target"/></svg><span><kbd class="js-hotkey-hover">Alt+Q</kbd> абзац под курсором</span>
+                </button>
+                <button class="mini-chip mini-chip-action" id="liveBtn" type="button" title="Режим субтитров: периодически обновлять последнюю область (видео, стримы, игры)">
+                  <svg class="icon"><use href="#i-caption"/></svg><span><kbd class="js-hotkey-live">Ctrl+Alt+L</kbd> субтитры</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Режим «Текст» -->
+      <section class="tab-pane pane-text" id="paneText" role="tabpanel" aria-labelledby="tabBtnText" hidden>
+      <!-- Заголовок и главная кнопка -->
+      <section class="hero hero-text">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-dot"></span>Текстовый перевод</div>
+          <h1>Читайте новеллы <span class="grad-text">без языковых границ</span></h1>
+          <p class="hero-sub">Английский, испанский, китайский, японский и корейский <span class="arrow-inline">→</span> русский. Вставьте главу, нажмите кнопку — и читайте.</p>
+        </div>
+        <div class="hero-action">
+          <button class="btn-translate" id="translateBtn" type="button" disabled>
+            <span class="btn-icon-wrap">
+              <svg class="icon icon-go"><use href="#i-sparkles"/></svg>
+              <svg class="icon icon-stop"><use href="#i-stop"/></svg>
+            </span>
+            <span class="btn-label" id="translateLabel">Перевести</span>
+            <kbd class="btn-kbd" id="translateKbd">Ctrl ↵</kbd>
+          </button>
+          <div class="hero-meta"><span class="status-dot"></span>Бесплатно · без регистрации</div>
+        </div>
+      </section>
+
+      <!-- Рабочая область -->
+      <section class="workspace" aria-label="Рабочая область перевода">
+        <!-- Оригинал -->
+        <article class="panel panel-source" aria-labelledby="sourceTitle">
+          <div class="panel-head">
+            <div class="panel-title">
+              <span class="panel-icon"><svg class="icon"><use href="#i-pen"/></svg></span>
+              <h2 id="sourceTitle">Оригинал</h2>
+            </div>
+            <label class="lang-select" title="Язык оригинала">
+              <svg class="icon"><use href="#i-globe"/></svg>
+              <select id="sourceLang" aria-label="Язык оригинала">
+                <option value="auto">Авто</option>
+                <option value="en">English</option>
+                <option value="es">Español</option>
+                <option value="zh-CN">中文</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+              </select>
+              <svg class="icon icon-chevron"><use href="#i-chevron"/></svg>
+            </label>
+          </div>
+
+          <div class="editor-wrap" id="editorWrap">
+            <textarea id="sourceText" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Вставьте сюда текст главы или целой новеллы…&#10;&#10;Можно перетащить файл .txt — или нажмите «Пример», чтобы посмотреть, как это работает."></textarea>
+            <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+              <div class="drop-icon"><svg class="icon"><use href="#i-upload"/></svg></div>
+              <strong>Отпустите файл</strong>
+              <span>Поддерживаются текстовые файлы .txt и .md</span>
+            </div>
+          </div>
+
+          <div class="panel-foot">
+            <div class="counts" id="sourceCounts">0 знаков · 0 слов</div>
+            <div class="foot-actions">
+              <button class="icon-btn" id="exampleBtn" type="button" title="Загрузить пример текста" aria-label="Загрузить пример текста">
+                <svg class="icon"><use href="#i-sparkles"/></svg>
+              </button>
+              <button class="icon-btn" id="uploadBtn" type="button" title="Открыть текстовый файл" aria-label="Открыть текстовый файл">
+                <svg class="icon"><use href="#i-file"/></svg>
+              </button>
+              <button class="icon-btn" id="clearBtn" type="button" title="Очистить" aria-label="Очистить текст" disabled>
+                <svg class="icon"><use href="#i-x"/></svg>
+              </button>
+              <span class="foot-sep" aria-hidden="true"></span>
+              <button class="soft-btn" id="pasteBtn" type="button" title="Вставить из буфера обмена">
+                <svg class="icon"><use href="#i-clipboard"/></svg>
+                <span>Вставить</span>
+              </button>
+            </div>
+          </div>
+          <input type="file" id="fileInput" accept=".txt,.md,text/plain,text/markdown" hidden>
+        </article>
+
+        <!-- Связующий элемент -->
+        <div class="bridge" aria-hidden="true">
+          <div class="bridge-orb" id="bridgeOrb">
+            <svg class="icon"><use href="#i-arrow-right"/></svg>
+          </div>
+        </div>
+
+        <!-- Перевод -->
+        <article class="panel panel-output" aria-labelledby="outputTitle">
+          <div class="progress-track" id="progressTrack" role="progressbar" aria-label="Прогресс перевода" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+
+          <div class="panel-head">
+            <div class="panel-title">
+              <span class="panel-icon panel-icon-output"><svg class="icon"><use href="#i-translate"/></svg></span>
+              <h2 id="outputTitle">Перевод</h2>
+            </div>
+            <div class="panel-head-right">
+              <div class="lang-route">
+                <span class="lang-chip detected" id="detectedChip" hidden>
+                  <span class="lang-code" id="detectedCode">EN</span>
+                </span>
+                <svg class="icon route-arrow" id="routeArrow" hidden><use href="#i-arrow-right"/></svg>
+                <span class="lang-chip target" title="Язык перевода — русский">
+                  <span class="lang-code">RU</span>
+                  <span>Русский</span>
+                </span>
+              </div>
+              <div class="head-actions">
+                <button class="icon-btn" id="toLibraryBtn" type="button" title="Сохранить перевод в библиотеку" aria-label="Сохранить перевод в библиотеку" disabled>
+                  <svg class="icon"><use href="#i-library"/></svg>
+                </button>
+                <button class="icon-btn" id="copyBtn" type="button" title="Копировать перевод" aria-label="Копировать перевод" disabled>
+                  <svg class="icon icon-copy"><use href="#i-copy"/></svg>
+                  <svg class="icon icon-copied"><use href="#i-check"/></svg>
+                </button>
+                <button class="icon-btn" id="saveBtn" type="button" title="Сохранить в «Загрузки»" aria-label="Сохранить перевод в файл" disabled>
+                  <svg class="icon"><use href="#i-download"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="output-wrap" id="outputWrap">
+            <div class="output-empty" id="outputEmpty">
+              <div class="empty-art" aria-hidden="true">
+                <svg viewBox="0 0 180 132">
+                  <defs>
+                    <radialGradient id="artGlow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0" stop-color="#8B7CFF" stop-opacity=".42"/>
+                      <stop offset="0.6" stop-color="#FF6F91" stop-opacity=".16"/>
+                      <stop offset="1" stop-color="#FF6F91" stop-opacity="0"/>
+                    </radialGradient>
+                    <linearGradient id="artSpark" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#FFE08A"/>
+                      <stop offset="1" stop-color="#FFB36B"/>
+                    </linearGradient>
+                  </defs>
+                  <ellipse cx="90" cy="70" rx="80" ry="58" fill="url(#artGlow)"/>
+                  <circle cx="90" cy="68" r="43" class="art-halo"/>
+                  <!-- искры -->
+                  <path d="M139 30l2.4 6.2 6.2 2.4-6.2 2.4-2.4 6.2-2.4-6.2-6.2-2.4 6.2-2.4z" fill="url(#artSpark)"/>
+                  <path d="M42 84l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" fill="#FF9DB4" opacity=".85"/>
+                  <path d="M36 42l1.1 2.8 2.8 1.1-2.8 1.1-1.1 2.8-1.1-2.8-2.8-1.1 2.8-1.1z" fill="url(#artSpark)" opacity=".8"/>
+                  <!-- раскрытая книга -->
+                  <path class="art-page" d="M86 54c-10-8-23-10-36-8v48c13-2 26 0 36 8z"/>
+                  <path class="art-page art-page-right" d="M94 54c10-8 23-10 36-8v48c-13-2-26 0-36 8z"/>
+                  <path class="art-spine" d="M90 53v49"/>
+                  <path class="art-line" d="M61 61c7 0 13 1.3 18 4M61 71c7 0 13 1.3 18 4M61 81c7 0 13 1.3 18 4"/>
+                  <path class="art-line" d="M119 61c-7 0-13 1.3-18 4M119 71c-7 0-13 1.3-18 4M119 81c-7 0-13 1.3-18 4"/>
+                  <path class="art-glint" d="M112 40l1.3 3.3 3.3 1.3-3.3 1.3-1.3 3.3-1.3-3.3-3.3-1.3 3.3-1.3z"/>
+                </svg>
+              </div>
+              <h3>Здесь появится перевод</h3>
+              <p>Вставьте текст слева и нажмите «Перевести». Большие главы переводятся по фрагментам — результат появляется по мере готовности.</p>
+            </div>
+
+            <div class="output-skeleton" id="outputSkeleton" hidden aria-hidden="true">
+              <div class="sk-line" style="width: 92%"></div>
+              <div class="sk-line" style="width: 100%"></div>
+              <div class="sk-line" style="width: 84%"></div>
+              <div class="sk-line" style="width: 96%"></div>
+              <div class="sk-line" style="width: 58%"></div>
+              <div class="sk-gap"></div>
+              <div class="sk-line" style="width: 90%"></div>
+              <div class="sk-line" style="width: 97%"></div>
+              <div class="sk-line" style="width: 72%"></div>
+            </div>
+
+            <div class="output-content" id="outputContent" hidden>
+              <div class="output-text" id="outputText"></div>
+              <span class="output-caret" id="outputCaret" hidden aria-hidden="true"></span>
+            </div>
+          </div>
+
+          <div class="error-banner" id="errorBanner" hidden role="alert">
+            <span class="err-icon"><svg class="icon"><use href="#i-alert"/></svg></span>
+            <div class="err-body">
+              <strong>Не удалось завершить перевод</strong>
+              <span id="errorText"></span>
+            </div>
+            <button class="soft-btn" id="retryBtn" type="button">
+              <svg class="icon"><use href="#i-refresh"/></svg>
+              <span>Повторить</span>
+            </button>
+          </div>
+
+          <div class="panel-foot">
+            <div class="status-pill" id="statusPill" data-state="idle">
+              <span class="status-dot"></span>
+              <span id="statusText">Ожидание</span>
+            </div>
+            <div class="counts" id="outputCounts">0 знаков · 0 слов</div>
+          </div>
+        </article>
+      </section>
+      </section>
+
+      <!-- Режим «Библиотека» -->
+      <section class="tab-pane pane-library" id="paneLibrary" role="tabpanel" aria-labelledby="tabBtnLibrary" hidden>
+        <section class="hero lib-hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>Библиотека и читалка</div>
+            <h1>Ваши главы <span class="grad-text">в одном месте</span></h1>
+            <p class="hero-sub">Собирайте главы с экрана, переводите большие тексты и импортируйте TXT или EPUB. Читайте с закладками, поиском и экспортом в EPUB — всё хранится локально в SQLite.</p>
+          </div>
+          <div class="lib-hero-actions">
+            <button class="soft-btn lib-hero-btn" id="libImportTxtBtn" type="button" title="Импортировать книгу из TXT, MD или EPUB">
+              <svg class="icon"><use href="#i-upload"/></svg><span>Импорт TXT / EPUB</span>
+            </button>
+            <button class="soft-btn lib-hero-btn" id="libFromTextBtn" type="button" title="Перейти к текстовому переводу и сохранить его как книгу">
+              <svg class="icon"><use href="#i-pen"/></svg><span>Добавить из текста</span>
+            </button>
+            <input type="file" id="libImportInput" accept=".txt,.md,.epub,text/plain,application/epub+zip" hidden>
+          </div>
+        </section>
+
+        <div class="lib-toolbar" id="libSearchWrap">
+          <label class="lib-search">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="libSearchInput" type="search" placeholder="Поиск по названиям, оригиналам и переводам…" autocomplete="off" spellcheck="false" aria-label="Поиск по библиотеке">
+            <button class="lib-search-clear" id="libSearchClear" type="button" title="Очистить поиск" aria-label="Очистить поиск" hidden>×</button>
+          </label>
+          <div class="lib-filters" id="libFilters" role="tablist" aria-label="Фильтр книг">
+            <button class="lib-filter is-active" type="button" data-filter="all" role="tab" aria-selected="true">Все</button>
+            <button class="lib-filter" type="button" data-filter="reading" role="tab" aria-selected="false">Читаю</button>
+            <button class="lib-filter" type="button" data-filter="bookmarks" role="tab" aria-selected="false">Закладки</button>
+          </div>
+          <span class="lib-stats" id="libStats"></span>
+        </div>
+
+        <div class="lib-shelf" id="libShelf"></div>
+
+        <div class="lib-empty" id="libEmpty" hidden>
+          <div class="lib-empty-art" aria-hidden="true">
+            <svg viewBox="0 0 160 120">
+              <defs>
+                <linearGradient id="libGradA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B7CFF"/><stop offset="1" stop-color="#EE5C9E"/></linearGradient>
+              </defs>
+              <ellipse cx="80" cy="96" rx="64" ry="12" fill="rgba(139,124,255,.14)"/>
+              <rect x="38" y="30" width="26" height="66" rx="5" fill="url(#libGradA)" transform="rotate(-8 51 63)"/>
+              <rect x="68" y="24" width="28" height="72" rx="5" fill="#2c3150"/>
+              <rect x="100" y="34" width="24" height="62" rx="5" fill="#3b2f5c" transform="rotate(7 112 65)"/>
+              <path d="M75 42h14M75 52h10M75 62h14" stroke="#a79cff" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <h3>Библиотека пока пуста</h3>
+          <p>Соберите главу с экрана, переведите текст или импортируйте TXT / EPUB — книги останутся на этом компьютере.</p>
+          <div class="lib-empty-actions">
+            <button class="soft-btn" id="libEmptyImportBtn" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>Импортировать файл</span></button>
+            <button class="soft-btn" id="libEmptyTextBtn" type="button"><svg class="icon"><use href="#i-pen"/></svg><span>Открыть текстовый перевод</span></button>
+          </div>
+        </div>
+
+        <div class="lib-results" id="libResults" hidden></div>
+
+        <!-- Читалка -->
+        <section class="reader" id="readerView" hidden aria-label="Читалка">
+          <div class="reader-bar">
+            <button class="reader-back" id="readerBackBtn" type="button" title="Вернуться к полке">
+              <svg class="icon"><use href="#i-arrow-left"/></svg><span>Полка</span>
+            </button>
+            <div class="reader-book">
+              <strong id="readerBookTitle"></strong>
+              <span id="readerAuthor"></span>
+            </div>
+            <div class="reader-tools">
+              <select class="reader-select" id="readerChapterSelect" aria-label="Выбор главы"></select>
+              <button class="reader-tool" id="readerBilingualBtn" type="button" title="Показать оригинал рядом с переводом">Оригинал</button>
+              <div class="reader-font-tools" aria-label="Размер шрифта">
+                <button class="reader-tool" id="readerFontDownBtn" type="button" title="Уменьшить шрифт">A−</button>
+                <button class="reader-tool" id="readerFontUpBtn" type="button" title="Увеличить шрифт">A+</button>
+              </div>
+              <button class="reader-tool reader-tool-icon" id="readerBookmarkBtn" type="button" title="Поставить закладку" aria-label="Закладка">
+                <svg class="icon"><use href="#i-bookmark"/></svg>
+              </button>
+              <button class="reader-tool" id="readerExportBtn" type="button" title="Сохранить книгу в EPUB">EPUB</button>
+              <button class="reader-tool" id="readerExportTxtBtn" type="button" title="Сохранить книгу в TXT">TXT</button>
+            </div>
+          </div>
+          <div class="reader-progress" aria-hidden="true"><div id="readerProgressFill"></div></div>
+          <div class="reader-scroll" id="readerScroll" tabindex="0">
+            <article class="reader-article" id="readerArticle">
+              <div class="reader-chapter-head">
+                <span class="reader-chapter-num" id="readerChapterNum"></span>
+                <h1 id="readerChapterTitle"></h1>
+              </div>
+              <div class="reader-text" id="readerText"></div>
+              <div class="reader-end" id="readerEnd">Конец главы</div>
+            </article>
+            <div class="reader-nav">
+              <button class="soft-btn" id="readerPrevBtn" type="button">← Предыдущая</button>
+              <button class="soft-btn" id="readerNextBtn" type="button">Следующая →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Модальное окно добавления книги -->
+        <div class="lib-modal" id="libModal" hidden role="dialog" aria-modal="true" aria-labelledby="libModalHeading">
+          <form class="lib-modal-card" id="libBookForm">
+            <div class="lib-modal-head">
+              <div>
+                <div class="eyebrow eyebrow-small"><span class="eyebrow-dot"></span>Библиотека</div>
+                <h3 id="libModalHeading">Добавить книгу</h3>
+              </div>
+              <button class="icon-btn" id="libModalCancel" type="button" title="Закрыть" aria-label="Закрыть">
+                <svg class="icon"><use href="#i-x"/></svg>
+              </button>
+            </div>
+            <label class="lib-field"><span>Название книги</span><input id="libTitleInput" type="text" maxlength="160" placeholder="Например, Хранитель фонарей Вейры" required></label>
+            <label class="lib-field"><span>Автор <small>необязательно</small></span><input id="libAuthorInput" type="text" maxlength="120" placeholder="Имя автора или переводчика"></label>
+            <label class="lib-field" id="libChapterRow"><span>Название главы</span><input id="libChapterInput" type="text" maxlength="160" placeholder="Глава 1"></label>
+            <div class="lib-modal-actions">
+              <button class="soft-btn" id="libModalCancelBtn" type="button">Отмена</button>
+              <button class="btn-primary-soft" id="libModalSave" type="submit"><svg class="icon"><use href="#i-library"/></svg><span>Сохранить в библиотеку</span></button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Режим «Манга» -->
+      <section class="tab-pane pane-comic" id="paneComic" role="tabpanel" aria-labelledby="tabBtnComic" hidden>
+        <section class="hero lib-hero comic-hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>Манга и манхва</div>
+            <h1>Перевод <span class="grad-text">прямо на странице</span></h1>
+            <p class="hero-sub">Откройте CBZ/ZIP или папку с картинками — распознаем корейский, японский (включая вертикальный), китайский, английский и испанский текст и разместим перевод по пузырям.</p>
+          </div>
+          <div class="lib-hero-actions">
+            <button class="soft-btn lib-hero-btn" id="comicOpenCbzBtn" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>Открыть CBZ / ZIP</span></button>
+            <input type="file" id="comicCbzInput" accept=".cbz,.zip,application/zip,application/x-cbz" hidden>
+            <button class="soft-btn lib-hero-btn" id="comicOpenFolderBtn" type="button"><svg class="icon"><use href="#i-folder"/></svg><span>Открыть папку</span></button>
+            <input type="file" id="comicFolderInput" webkitdirectory directory multiple hidden>
+          </div>
+        </section>
+
+        <div class="comic-empty" id="comicEmpty">
+          <div class="comic-empty-art" aria-hidden="true">
+            <svg viewBox="0 0 170 120">
+              <defs>
+                <linearGradient id="comicGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B7CFF"/><stop offset="1" stop-color="#EE5C9E"/></linearGradient>
+              </defs>
+              <rect x="38" y="14" width="94" height="92" rx="10" fill="#1f2438" stroke="rgba(255,255,255,.16)" stroke-width="2" transform="rotate(-5 85 60)"/>
+              <rect x="46" y="20" width="80" height="86" rx="8" fill="#f7f3ea" transform="rotate(3 86 63)"/>
+              <ellipse cx="78" cy="48" rx="24" ry="17" fill="#fff" stroke="#222" stroke-width="2.5"/>
+              <path d="M92 60l7 9-13-4z" fill="#fff" stroke="#222" stroke-width="2.5" stroke-linejoin="round"/>
+              <text x="58" y="52" font-size="11" font-weight="700" fill="#222" font-family="Segoe UI, sans-serif">안녕!</text>
+              <ellipse cx="106" cy="78" rx="18" ry="13" fill="url(#comicGrad)" opacity=".9"/>
+              <text x="94" y="82" font-size="10" font-weight="700" fill="#fff" font-family="Segoe UI, sans-serif">Привет!</text>
+            </svg>
+          </div>
+          <h3>Откройте мангу или манхву</h3>
+          <p>Поддерживаются архивы <strong>CBZ / ZIP</strong> и папки с изображениями JPG, PNG, WebP, GIF, BMP. Страницы сортируются по именам файлов, перевод ставится на место пузырей.</p>
+          <div class="comic-empty-actions">
+            <button class="soft-btn" id="comicEmptyCbzBtn" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>Открыть CBZ / ZIP</span></button>
+            <button class="soft-btn" id="comicEmptyFolderBtn" type="button"><svg class="icon"><use href="#i-folder"/></svg><span>Открыть папку</span></button>
+          </div>
+        </div>
+
+        <section class="comic-reader" id="comicReader" hidden aria-label="Читалка манги">
+          <div class="comic-toolbar">
+            <div class="comic-nav">
+              <button class="reader-tool" id="comicPrevBtn" type="button" title="Предыдущая страница (←)" aria-label="Предыдущая страница">←</button>
+              <span class="comic-page-label" id="comicPageLabel">0 / 0</span>
+              <button class="reader-tool" id="comicNextBtn" type="button" title="Следующая страница (→)" aria-label="Следующая страница">→</button>
+            </div>
+            <div class="comic-sep" aria-hidden="true"></div>
+            <label class="lang-select comic-lang" title="Язык текста на странице">
+              <svg class="icon"><use href="#i-globe"/></svg>
+              <select id="comicLang" aria-label="Язык текста на странице">
+                <option value="auto">Авто</option>
+                <option value="ko">한국어</option>
+                <option value="ja">日本語</option>
+                <option value="zh-CN">中文</option>
+                <option value="en">English</option>
+                <option value="es">Español</option>
+              </select>
+              <svg class="icon icon-chevron"><use href="#i-chevron"/></svg>
+            </label>
+            <label class="comic-auto" title="Автоматически переводить следующую страницу после первого перевода">
+              <input type="checkbox" id="comicAutoChk" checked>
+              <span>Авто</span>
+            </label>
+            <button class="btn-primary-soft comic-translate-btn" id="comicTranslateBtn" type="button"><svg class="icon"><use href="#i-sparkles"/></svg><span id="comicTranslateLabel">Перевести страницу</span></button>
+            <button class="reader-tool" id="comicOriginalBtn" type="button" title="Показать оригинал без перевода">Оригинал</button>
+            <div class="comic-zoom" title="Масштаб страницы">
+              <button class="reader-tool" id="comicZoomOutBtn" type="button" title="Уменьшить" aria-label="Уменьшить">−</button>
+              <span id="comicZoomLabel">100%</span>
+              <button class="reader-tool" id="comicZoomInBtn" type="button" title="Увеличить" aria-label="Увеличить">+</button>
+            </div>
+            <span class="comic-status" id="comicStatus"></span>
+          </div>
+          <div class="comic-viewport" id="comicViewport" tabindex="0">
+            <div class="comic-stage-wrap" id="comicStageWrap">
+              <div class="comic-stage" id="comicStage">
+                <img class="comic-page-img" id="comicPageImg" alt="" draggable="false">
+                <div class="comic-cards" id="comicCards"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="app-foot">
+      <div class="shortcuts">
+        <kbd class="js-hotkey">Ctrl+Alt+T</kbd><span>перевести экран</span>
+        <span class="foot-dot">·</span>
+        <kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd><span>перевести текст</span>
+      </div>
+      <div class="foot-note">OCR локально (Tesseract + PaddleOCR) · перевод — Google Translate · библиотека — SQLite</div>
+    </footer>
+  </div>
+
+  <!-- История переводов -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="historyDrawer" aria-hidden="true" aria-labelledby="historyTitle">
+    <div class="drawer-head">
+      <div>
+        <div class="eyebrow eyebrow-small"><span class="eyebrow-dot"></span>Недавние</div>
+        <h2 id="historyTitle">История переводов</h2>
+      </div>
+      <div class="drawer-head-actions">
+        <button class="text-btn danger" id="clearHistoryBtn" type="button" hidden>Очистить</button>
+        <button class="icon-btn" id="closeHistoryBtn" type="button" title="Закрыть" aria-label="Закрыть историю">
+          <svg class="icon"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="drawer-list" id="historyList"></div>
+    <div class="drawer-empty" id="historyEmpty">
+      <div class="drawer-empty-art" aria-hidden="true">
+        <svg viewBox="0 0 120 100">
+          <defs>
+            <radialGradient id="artGlowDrawer" cx="50%" cy="50%" r="50%">
+              <stop offset="0" stop-color="#8B7CFF" stop-opacity=".4"/>
+              <stop offset="1" stop-color="#8B7CFF" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="artSparkDrawer" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#FFE08A"/>
+              <stop offset="1" stop-color="#FFB36B"/>
+            </linearGradient>
+          </defs>
+          <circle cx="60" cy="50" r="38" fill="url(#artGlowDrawer)"/>
+          <path class="art-page" d="M60 40c-8-6-18-7.5-28-6v38c10-1.5 20 0 28 6z"/>
+          <path class="art-page art-page-right" d="M60 40c8-6 18-7.5 28-6v38c-10-1.5-20 0-28 6z"/>
+          <path class="art-spine" d="M60 39v39"/>
+          <path class="art-line" d="M41 44c5 0 10 1 14 3M41 52c5 0 10 1 14 3M41 60c5 0 10 1 14 3"/>
+          <path class="art-line" d="M79 44c-5 0-10 1-14 3M79 52c-5 0-10 1-14 3M79 60c-5 0-10 1-14 3"/>
+          <path d="M95 20l1.9 4.9 4.9 1.9-4.9 1.9L95 33.6l-1.9-4.9-4.9-1.9 4.9-1.9z" fill="url(#artSparkDrawer)"/>
+        </svg>
+      </div>
+      <h3>Пока пусто</h3>
+      <p>Здесь появятся последние переводы. Сохраняются до 12 текстов длиной до 20 000 знаков.</p>
+    </div>
+    <div class="drawer-foot">
+      <svg class="icon"><use href="#i-info"/></svg>
+      <span>История хранится только на этом компьютере</span>
+    </div>
+  </aside>
+
+  <!-- Настройки -->
+  <aside class="drawer settings-drawer" id="settingsDrawer" aria-hidden="true" aria-labelledby="settingsTitle">
+    <div class="drawer-head">
+      <div>
+        <div class="eyebrow eyebrow-small"><span class="eyebrow-dot"></span>Настройки</div>
+        <h2 id="settingsTitle">Настройки приложения</h2>
+      </div>
+      <div class="drawer-head-actions">
+        <button class="icon-btn" id="closeSettingsBtn" type="button" title="Закрыть" aria-label="Закрыть настройки">
+          <svg class="icon"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="settings-body">
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-keyboard"/></svg></span>
+          <div><strong>Горячие клавиши</strong><small>Запускают перевод и сбор главы из любого приложения</small></div>
+        </div>
+        <div class="hotkey-list">
+          <div class="hotkey-row" data-action="select">
+            <div class="hotkey-copy"><strong>Перевести область</strong><small>Открыть оверлей и выделить текст</small></div>
+            <div class="hotkey-controls">
+              <button class="hotkey-recorder" type="button" data-action="select" title="Нажмите, чтобы записать сочетание"><kbd>Ctrl + Alt + T</kbd></button>
+              <button class="icon-btn hotkey-reset" type="button" data-action="select" title="Сбросить на Ctrl+Alt+T" aria-label="Сбросить сочетание"><svg class="icon"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+          <div class="hotkey-row" data-action="full">
+            <div class="hotkey-copy"><strong>Перевести весь экран</strong><small>Сразу захватить экран без выделения</small></div>
+            <div class="hotkey-controls">
+              <button class="hotkey-recorder" type="button" data-action="full" title="Нажмите, чтобы записать сочетание"><kbd>Ctrl + Alt + F</kbd></button>
+              <button class="icon-btn hotkey-reset" type="button" data-action="full" title="Сбросить на Ctrl+Alt+F" aria-label="Сбросить сочетание"><svg class="icon"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+          <div class="hotkey-row" data-action="repeat">
+            <div class="hotkey-copy"><strong>Повторить область</strong><small>Та же рамка после прокрутки страницы</small></div>
+            <div class="hotkey-controls">
+              <button class="hotkey-recorder" type="button" data-action="repeat" title="Нажмите, чтобы записать сочетание"><kbd>Ctrl + Alt + R</kbd></button>
+              <button class="icon-btn hotkey-reset" type="button" data-action="repeat" title="Сбросить на Ctrl+Alt+R" aria-label="Сбросить сочетание"><svg class="icon"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+          <div class="hotkey-row" data-action="hover">
+            <div class="hotkey-copy"><strong>Абзац под курсором</strong><small>Перевести текст рядом с указателем мыши</small></div>
+            <div class="hotkey-controls">
+              <button class="hotkey-recorder" type="button" data-action="hover" title="Нажмите, чтобы записать сочетание"><kbd>Alt + Q</kbd></button>
+              <button class="icon-btn hotkey-reset" type="button" data-action="hover" title="Сбросить на Alt+Q" aria-label="Сбросить сочетание"><svg class="icon"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+          <div class="hotkey-row" data-action="live">
+            <div class="hotkey-copy"><strong>Режим субтитров</strong><small>Периодически обновлять последнюю область: видео, стримы, игры</small></div>
+            <div class="hotkey-controls">
+              <button class="hotkey-recorder" type="button" data-action="live" title="Нажмите, чтобы записать сочетание"><kbd>Ctrl + Alt + L</kbd></button>
+              <button class="icon-btn hotkey-reset" type="button" data-action="live" title="Сбросить на Ctrl+Alt+L" aria-label="Сбросить сочетание"><svg class="icon"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+          <div class="hotkey-row" data-action="chapter">
+            <div class="hotkey-copy"><strong>Собрать главу целиком</strong><small>Выделить область — программа сама прокрутит страницу и склеит абзацы</small></div>
+            <div class="hotkey-controls">
+              <button class="hotkey-recorder" type="button" data-action="chapter" title="Нажмите, чтобы записать сочетание"><kbd>Ctrl + Alt + C</kbd></button>
+              <button class="icon-btn hotkey-reset" type="button" data-action="chapter" title="Сбросить на Ctrl+Alt+C" aria-label="Сбросить сочетание"><svg class="icon"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+          <div class="hotkey-row" data-action="clipboard">
+            <div class="hotkey-copy"><strong>Перевести буфер обмена</strong><small>Взять текст из буфера, открыть вкладку «Текст» и сразу перевести</small></div>
+            <div class="hotkey-controls">
+              <button class="hotkey-recorder" type="button" data-action="clipboard" title="Нажмите, чтобы записать сочетание"><kbd>Ctrl + Alt + V</kbd></button>
+              <button class="icon-btn hotkey-reset" type="button" data-action="clipboard" title="Сбросить на Ctrl+Alt+V" aria-label="Сбросить сочетание"><svg class="icon"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <p class="setting-hint" id="hotkeyHint">Нажмите на поле и введите клавишу или сочетание: можно одиночную букву, цифру, F1–F12 или «Ё» (клавиша слева от цифры 1), а также сочетание с Ctrl / Alt / Shift. Одиночные клавиши срабатывают в любой программе — выбирайте их осознанно. Esc — отмена; занятое сочетание не применится.</p>
+      </section>
+
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-globe"/></svg></span>
+          <div><strong>Распознавание текста (OCR)</strong><small>Китайский и японский — PaddleOCR, латиница — Tesseract</small></div>
+        </div>
+        <div class="segmented" id="ocrEngineGroup" role="radiogroup" aria-label="Движок распознавания">
+          <button class="seg-btn is-active" type="button" role="radio" aria-checked="true" data-ocr-engine="paddle">Tesseract + PaddleOCR</button>
+          <button class="seg-btn" type="button" role="radio" aria-checked="false" data-ocr-engine="tess">Только Tesseract</button>
+        </div>
+        <p class="setting-hint">PaddleOCR (ONNX) точнее читает китайский и японский текст, включая вертикальные колонки, и работает полностью локально. Режим «Только Tesseract» быстрее запускается и потребляет меньше памяти, но хуже справляется с иероглифами.</p>
+      </section>
+
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-sparkles"/></svg></span>
+          <div><strong>Карточки перевода на экране</strong><small>Как выглядит перевод поверх исходной страницы</small></div>
+        </div>
+        <div class="segmented" id="cardStyleGroup" role="radiogroup" aria-label="Стиль карточек перевода">
+          <button class="seg-btn is-active" type="button" role="radio" aria-checked="true" data-card-style="auto">Авто</button>
+          <button class="seg-btn" type="button" role="radio" aria-checked="false" data-card-style="glass">Тёмные карточки</button>
+        </div>
+        <div class="setting-subrow">
+          <span>Шрифт перевода</span>
+          <div class="segmented segmented-small" id="cardFontGroup" role="radiogroup" aria-label="Шрифт перевода">
+            <button class="seg-btn is-active" type="button" role="radio" aria-checked="true" data-card-font="sans">Системный</button>
+            <button class="seg-btn" type="button" role="radio" aria-checked="false" data-card-font="serif">С засечками</button>
+          </div>
+        </div>
+        <p class="setting-hint">«Авто» подбирает фон и цвет текста под страницу. «Тёмные карточки» читаемее на пёстрых фонах, картинках и цветных сайтах. Шрифт с засечками ближе к бумажным книгам и классическим веб-новеллам.</p>
+      </section>
+
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-book"/></svg></span>
+          <div><strong>Словарь терминов</strong><small>Имена и термины, которые перевод должен сохранить</small></div>
+        </div>
+        <textarea class="glossary-input" id="glossaryInput" rows="5" spellcheck="false" placeholder="Veyra = Вейра&#10;Elian = Элиан&#10;Lantern Keeper = Хранитель фонарей"></textarea>
+        <p class="setting-hint" id="glossaryHint">По одному термину в строке: «Оригинал = Перевод». Работает и для экрана, и для текста.</p>
+      </section>
+
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-power"/></svg></span>
+          <div><strong>Автозапуск с Windows</strong><small>Программа будет ждать в трее после входа в систему</small></div>
+          <button class="switch" id="autostartSwitch" type="button" role="switch" aria-checked="false" aria-label="Автозапуск с Windows"><span></span></button>
+        </div>
+        <p class="setting-hint" id="autostartHint">При включении NovelLingo стартует свёрнутым в трей — перевести экран можно сразу по горячей клавише.</p>
+      </section>
+
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-refresh"/></svg></span>
+          <div><strong>Обновления</strong><small>Проверка новой версии по манифесту и установка в один клик</small></div>
+        </div>
+        <div class="update-row">
+          <input class="text-input" id="updateUrlInput" type="url" spellcheck="false" placeholder="https://raw.githubusercontent.com/ItalianCheese/novelingo/main/update.json" aria-label="Адрес манифеста обновлений">
+          <button class="soft-btn" id="updateCheckBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Проверить</span></button>
+        </div>
+        <div class="update-result" id="updateResult" hidden></div>
+        <button class="soft-btn update-log-btn" id="openChangelogBtn" type="button"><svg class="icon"><use href="#i-clock"/></svg><span>История обновлений</span></button>
+        <p class="setting-hint">Адрес манифеста уже прописан по умолчанию — просто нажмите «Проверить». Манифест — это JSON вида <code>{"version":"2.0.2","url":"https://…/NovelLingo-setup.exe","notes":"Что нового"}</code>. Кнопка «Установить» скачивает установщик, запускает его и закрывает приложение.</p>
+      </section>
+
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-refresh"/></svg></span>
+          <div><strong>Кэш переводов</strong><small>Повторные фрагменты берутся с диска мгновенно и не тратят лимиты Google</small></div>
+        </div>
+        <p class="setting-hint" id="cacheStats">Кэш переводов пуст.</p>
+        <button class="soft-btn" id="cacheClearBtn" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Очистить кэш</span></button>
+      </section>
+
+      <section class="setting-card">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-folder"/></svg></span>
+          <div><strong>Данные и резервная копия</strong><small>Настройки, словарь, история и библиотека в одном файле</small></div>
+        </div>
+        <div class="backup-actions">
+          <button class="soft-btn" id="backupExportBtn" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Экспорт данных</span></button>
+          <button class="soft-btn" id="backupImportBtn" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>Импорт данных</span></button>
+          <input type="file" id="backupImportInput" accept=".novelingo,.json,application/json" hidden>
+        </div>
+        <div class="setting-subrow">
+          <span>Портативный режим <small>хранить данные рядом с exe</small></span>
+          <button class="switch" id="portableSwitch" type="button" role="switch" aria-checked="false" aria-label="Портативный режим"><span></span></button>
+        </div>
+        <p class="setting-hint" id="portableHint">Настройки и библиотека хранятся в папке данных приложения. Портативный режим переносит их в папку NovelLingo-data рядом с exe — удобно для флешки.</p>
+        <p class="setting-hint app-info-line" id="appInfoHint"></p>
+      </section>
+
+      <section class="setting-card setting-about">
+        <div class="setting-head">
+          <span class="setting-icon"><svg class="icon"><use href="#i-info"/></svg></span>
+          <div><strong>NovelLingo 2.2.0</strong><small>OCR локально · перевод Google Translate · кэш переводов · библиотека SQLite · манга и манхва · бесплатно</small></div>
+        </div>
+        <p class="setting-hint">Скриншот и распознавание остаются на этом компьютере. Во внешний сервис отправляется только распознанный текст. История, настройки и библиотека хранятся локально.</p>
+      </section>
+    </div>
+  </aside>
+
+  <!-- История обновлений -->
+  <div class="lib-modal" id="changelogModal" hidden role="dialog" aria-modal="true" aria-labelledby="changelogHeading">
+    <div class="lib-modal-card changelog-card">
+      <div class="lib-modal-head">
+        <div>
+          <div class="eyebrow eyebrow-small"><span class="eyebrow-dot"></span>Обновления</div>
+          <h3 id="changelogHeading">История обновлений</h3>
+        </div>
+        <button class="icon-btn" id="closeChangelogBtn" type="button" title="Закрыть" aria-label="Закрыть историю обновлений">
+          <svg class="icon"><use href="#i-x"/></svg>
+        </button>
+      </div>
+      <div class="changelog-body" id="changelogBody"></div>
+    </div>
+  </div>
+
+  <!-- Уведомления -->
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="glossary.js"></script>
+  <script src="chunker.js"></script>
+  <script src="lib/fflate.min.js"></script>
+  <script src="chapter_stitch.js"></script>
+  <script src="epub.js"></script>
+  <script src="library.js"></script>
+  <script src="changelog.js"></script>
+  <script src="app.js"></script>
+  <script src="tesseract/tesseract.min.js"></script>
+  <script src="paddle/paddle-ocr.bundle.js"></script>
+  <script src="comic.js"></script>
+  <script src="library_ui.js"></script>
+</body>
+</html>

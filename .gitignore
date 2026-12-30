@@ -1,0 +1,14 @@
+# Rust / Tauri
+/src-tauri/target/
+/src-tauri/gen/
+
+# Сборки и локальные артефакты
+/dist/
+/node_modules/
+/recovery/
+
+# Логи и временные файлы
+*.log
+*.tmp
+Thumbs.db
+desktop.ini

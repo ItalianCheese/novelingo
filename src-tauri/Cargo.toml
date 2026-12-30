@@ -1,0 +1,40 @@
+[package]
+name = "novelingo"
+version = "2.2.0"
+description = "NovelLingo — переводчик веб-новелл и манги"
+authors = ["NovelLingo"]
+edition = "2021"
+rust-version = "1.77"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.1", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-clipboard-manager = "2.5.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls", "gzip"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+base64 = "0.22.1"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_SystemInformation",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_HiDpi",
+] }
+semver = "1"
+url = "2"
+anyhow = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

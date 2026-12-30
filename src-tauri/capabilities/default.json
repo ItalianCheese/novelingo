@@ -1,0 +1,17 @@
+{
+  "identifier": "default",
+  "description": "Основные разрешения главного окна и оверлея",
+  "windows": ["main", "overlay"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "core:webview:default",
+    "core:app:default",
+    "core:image:default",
+    "core:menu:default",
+    "core:tray:default",
+    "core:path:default",
+    "core:resources:default"
+  ]
+}

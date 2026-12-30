@@ -1,0 +1,25 @@
+NovelLingo 2.0 — сторонние компоненты OCR (PaddleOCR / ONNX Runtime)
+
+Модели:
+  PP-OCRv5_mobile det (det.onnx)
+  PP-OCRv5_mobile rec (rec_ch.onnx)
+  ppocrv5_ch_dict.txt
+  Korean PP-OCRv5 rec mobile (rec_ko.onnx)
+  ppocrv5_ko_dict.txt
+Источник: https://github.com/403323726/PP-OCRv5 (PP-OCRv5 ONNX models, извлечены из PaddleOCR / RapidOCR)
+Лицензия: Apache License 2.0 (PaddlePaddle/PaddleOCR)
+
+Библиотека исполнения:
+  paddleocr (npm, v1.2.1) — MIT, https://www.npmjs.com/package/paddleocr
+  onnxruntime-web (v1.20.1) — MIT, https://github.com/microsoft/onnxruntime
+  Скомпилированный бандл: paddle-ocr.bundle.js
+
+WASM-файл onnxruntime-web: ort-wasm-simd-threaded.wasm (MIT).
+
+Tesseract.js и языковые данные tessdata_fast:
+  https://github.com/naptha/tesseract.js (Apache-2.0)
+  https://github.com/tesseract-ocr/tessdata_fast (Apache-2.0)
+  см. ui/tesseract/LICENSE-tesseract.js.md
+  Языковые данные: eng, spa, chi_sim, jpn, kor (tessdata_fast, Apache-2.0).
+
+fflate (ui/lib/fflate.min.js): MIT, https://github.com/101arrowz/fflate

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NovelLingo Overlay</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body class="ov" data-phase="idle">
+  <!-- Иконки -->
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 5.2A10.6 10.6 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3.2 4.1M6.1 7.2A17 17 0 0 0 2.5 12s3.5 7 9.5 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H16"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.8L12 15.3l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="4" rx="1.4"/><path d="M8 5.5H6.5A2.5 2.5 0 0 0 4 8v10.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V8a2.5 2.5 0 0 0-2.5-2.5H16"/><path d="M8.5 12h7M8.5 16h4.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 0 0 5.5 7L4 8.5M4 4.5v4h4M4 12.5A8 8 0 0 0 18.5 17l1.5-1.5M20 19.5v-4h-4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6.5 9.5L12 15l5.5-5.5"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.6h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M10 3.2l1.9 4.7 4.7 1.9-4.7 1.9L10 16.4l-1.9-4.7-4.7-1.9 4.7-1.9z" fill="currentColor" stroke="none"/><path d="M18.3 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16M6.5 9h3M6.5 13h3M14.5 9h3M14.5 13h2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="i-caption" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M6.5 15h5M13.5 15h4.5M7 11h4M13 11h4"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.6" fill="currentColor" stroke="none"/></symbol>
+  </svg>
+
+  <!-- Снимок экрана и наложенные переводы -->
+  <div class="stage" id="stage">
+    <img class="shot" id="shot" alt="" draggable="false">
+    <div class="cards" id="cards"></div>
+    <div class="sel-box" id="selBox" hidden></div>
+  </div>
+
+  <!-- Подсказка на этапе выделения -->
+  <div class="hint-pill" id="hintBar" hidden>
+    <span class="hint-icon"><svg class="icon"><use href="#i-crop"/></svg></span>
+    <div class="hint-copy">
+      <strong id="hintTitle">Выделите текст на экране</strong>
+      <span id="hintDetail">Протяните рамку мышью · <kbd>Enter</kbd> — весь экран · <kbd>Esc</kbd> — отмена</span>
+    </div>
+    <button class="hint-action" id="hintChapterBtn" type="button" title="Автоматически прокрутить страницу, собрать абзацы и перевести главу целиком">
+      <svg class="icon"><use href="#i-layers"/></svg>
+      <span>Собрать главу</span>
+    </button>
+  </div>
+
+  <!-- Панель управления -->
+  <div class="toolbar" id="toolbar" hidden>
+    <div class="tb-brand" title="NovelLingo">
+      <svg viewBox="0 0 28 28" aria-hidden="true">
+        <defs>
+          <linearGradient id="ovBrandGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#6D5CFF"/>
+            <stop offset="0.55" stop-color="#EE5C9E"/>
+            <stop offset="1" stop-color="#FFAC60"/>
+          </linearGradient>
+        </defs>
+        <rect x="0.5" y="0.5" width="27" height="27" rx="8" fill="url(#ovBrandGrad)"/>
+        <path d="M13.4 9.8c-1.4-1.2-3.5-1.6-5.7-1.1v9c2.2-.5 4.3-.1 5.7 1.1z" fill="#fff"/>
+        <path d="M14.6 9.8c1.4-1.2 3.5-1.6 5.7-1.1v9c-2.2-.5-4.3-.1-5.7 1.1z" fill="#fff" opacity=".88"/>
+        <path d="M21.6 3.8l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#FFE28A"/>
+      </svg>
+    </div>
+
+    <div class="tb-status" id="tbStatus">
+      <span class="spinner" id="tbSpinner" hidden></span>
+      <span id="tbStatusText">Распознаю текст…</span>
+    </div>
+
+    <div class="tb-langpair" id="tbLangPair" hidden>
+      <span class="tb-lang" id="tbLangFrom">EN</span>
+      <svg class="icon"><use href="#i-arrow-right"/></svg>
+      <span class="tb-lang tb-lang-ru">RU</span>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <label class="tb-select" title="Язык текста на экране">
+      <svg class="icon"><use href="#i-globe"/></svg>
+      <select id="ovLang" aria-label="Язык текста на экране">
+        <option value="auto">Авто</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+        <option value="zh-CN">中文</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+      </select>
+      <svg class="icon icon-chevron"><use href="#i-chevron"/></svg>
+    </label>
+
+    <button class="tb-btn tb-btn-retry" id="retryBtn" type="button" hidden title="Повторить перевод">
+      <svg class="icon"><use href="#i-refresh"/></svg>
+      <span>Повторить</span>
+    </button>
+
+    <button class="tb-icon" id="originalBtn" type="button" hidden title="Показать оригинал" aria-label="Показать оригинал">
+      <svg class="icon icon-eye"><use href="#i-eye"/></svg>
+      <svg class="icon icon-eye-off"><use href="#i-eye-off"/></svg>
+    </button>
+
+    <button class="tb-icon" id="copyBtn" type="button" hidden title="Копировать перевод" aria-label="Копировать перевод">
+      <svg class="icon icon-copy"><use href="#i-copy"/></svg>
+      <svg class="icon icon-copied"><use href="#i-check"/></svg>
+    </button>
+
+    <button class="tb-icon" id="copyOriginalBtn" type="button" hidden title="Копировать оригинал" aria-label="Копировать оригинал">
+      <svg class="icon icon-copy"><use href="#i-clipboard"/></svg>
+      <svg class="icon icon-copied"><use href="#i-check"/></svg>
+    </button>
+
+    <button class="tb-icon" id="bilingualBtn" type="button" hidden title="Двуязычный режим: перевод и оригинал" aria-label="Двуязычный режим">
+      <svg class="icon"><use href="#i-columns"/></svg>
+    </button>
+
+    <button class="tb-icon" id="liveBtn" type="button" hidden title="Режим субтитров: периодически обновлять область" aria-label="Режим субтитров">
+      <svg class="icon"><use href="#i-caption"/></svg>
+    </button>
+
+    <button class="tb-icon" id="saveBtn" type="button" hidden title="Сохранить перевод в «Загрузки»" aria-label="Сохранить перевод в файл">
+      <svg class="icon"><use href="#i-download"/></svg>
+    </button>
+
+    <button class="tb-icon" id="reselectBtn" type="button" hidden title="Выделить другую область" aria-label="Выделить другую область">
+      <svg class="icon"><use href="#i-crop"/></svg>
+    </button>
+
+    <button class="tb-close" id="closeBtn" type="button" title="Закрыть (Esc)" aria-label="Закрыть">
+      <svg class="icon"><use href="#i-close"/></svg>
+      <span>Закрыть</span>
+      <kbd>Esc</kbd>
+    </button>
+  </div>
+
+  <!-- Центральное сообщение -->
+  <div class="message" id="messageBox" hidden role="dialog" aria-modal="false">
+    <div class="message-icon" id="msgIcon"><svg class="icon"><use href="#i-info"/></svg></div>
+    <h3 id="msgTitle">Текст не найден</h3>
+    <p id="msgText"></p>
+    <div class="message-actions">
+      <button class="msg-btn primary" id="msgPrimary" type="button"></button>
+      <button class="msg-btn" id="msgSecondary" type="button">Закрыть</button>
+    </div>
+  </div>
+
+  <!-- Панель сборки главы -->
+  <div class="chapter-panel" id="chapterPanel" hidden>
+    <div class="cp-card" role="dialog" aria-modal="false" aria-labelledby="cpTitle">
+      <div class="cp-head">
+        <div class="cp-brand">
+          <span class="cp-brand-icon"><svg class="icon"><use href="#i-layers"/></svg></span>
+          <div>
+            <strong id="cpTitle">Сбор главы</strong>
+            <span id="cpSubtitle">Прокручиваю страницу и склеиваю абзацы…</span>
+          </div>
+        </div>
+        <button class="tb-icon cp-cancel" id="cpCancelBtn" type="button" title="Отменить сбор" aria-label="Отменить сбор">
+          <svg class="icon"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="cp-progress"><div id="cpProgressFill"></div></div>
+      <div class="cp-stats">
+        <span id="cpSteps">Шаг 0</span>
+        <span id="cpParagraphs">Абзацев: 0</span>
+        <span id="cpTranslated">Переведено: 0</span>
+        <span class="cp-model" id="cpModel">PaddleOCR · Tesseract</span>
+      </div>
+      <div class="cp-preview" id="cpPreview"></div>
+      <div class="cp-actions">
+        <button class="msg-btn cp-stop" id="cpStopBtn" type="button"><svg class="icon"><use href="#i-stop"/></svg><span>Остановить и перевести</span></button>
+        <button class="msg-btn" id="cpCopyBtn" type="button" hidden><svg class="icon"><use href="#i-copy"/></svg><span>Копировать перевод</span></button>
+        <button class="msg-btn" id="cpTxtBtn" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span>TXT</span></button>
+        <button class="msg-btn" id="cpEpubBtn" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span>EPUB</span></button>
+        <button class="msg-btn" id="cpCloseBtn" type="button" hidden>Закрыть</button>
+        <button class="msg-btn primary" id="cpLibraryBtn" type="button" hidden><svg class="icon"><use href="#i-layers"/></svg><span>Открыть в библиотеке</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Индикатор живых субтитров -->
+  <div class="live-badge" id="liveBadge" hidden><span class="live-dot"></span><span id="liveBadgeText">Субтитры · Ctrl+Alt+L — остановить</span></div>
+
+  <!-- Небольшое уведомление -->
+  <div class="ov-toast" id="ovToast" hidden></div>
+
+  <script src="glossary.js"></script>
+  <script src="tesseract/tesseract.min.js"></script>
+  <script src="paddle/paddle-ocr.bundle.js"></script>
+  <script src="lib/fflate.min.js"></script>
+  <script src="chapter_stitch.js"></script>
+  <script src="epub.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>
