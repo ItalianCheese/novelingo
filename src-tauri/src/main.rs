@@ -999,13 +999,12 @@ async fn translation_cache_clear(app: AppHandle, state: State<'_, AppState>) -> 
 
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
-    BITMAPINFO, BITMAPINFOHEADER, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, GetMonitorInfoW, MonitorFromPoint,
+    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, CAPTUREBLT, DIB_RGB_COLORS, MONITORINFO, MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_WHEEL, MOUSEINPUT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, SetCursorPos, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    GetCursorPos, SetCursorPos, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
 };
 
 const WHEEL_DELTA: i32 = 120;
@@ -1019,12 +1018,27 @@ struct ScreenShot {
     height: i32,
 }
 
-fn virtual_screen_bounds() -> Result<(i32, i32, i32, i32), String> {
+/// Границы основного монитора в физических координатах.
+/// Снимок и оверлей ограничиваем только им: если захватывать весь виртуальный
+/// экран из нескольких мониторов, окно оверлея растягивается на все дисплеи,
+/// а его шапка и рамка выделения оказываются на стыке между мониторами.
+fn primary_monitor_bounds() -> Result<(i32, i32, i32, i32), String> {
     unsafe {
-        let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
-        let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        let w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-        let h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        let monitor = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        if monitor.is_invalid() {
+            return Err("Не удалось определить основной монитор.".into());
+        }
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return Err("Не удалось определить параметры основного монитора.".into());
+        }
+        let x = info.rcMonitor.left;
+        let y = info.rcMonitor.top;
+        let w = info.rcMonitor.right - x;
+        let h = info.rcMonitor.bottom - y;
         if w <= 0 || h <= 0 {
             return Err("Не удалось определить параметры монитора.".into());
         }
@@ -1127,7 +1141,7 @@ fn encode_jpeg_data_url(img: &image::RgbaImage, quality: u8) -> Result<String, S
 }
 
 fn capture_screen() -> Result<ScreenShot, String> {
-    let (x, y, w, h) = virtual_screen_bounds()?;
+    let (x, y, w, h) = primary_monitor_bounds()?;
     let image = capture_region(x, y, w, h, false)?;
     Ok(ScreenShot { image, x, y, width: w, height: h })
 }
@@ -2863,6 +2877,16 @@ mod tests {
         assert!(url.starts_with("data:image/jpeg;base64,"));
         assert!(url.len() > 200);
         assert!(url.len() < 20000);
+    }
+
+    #[test]
+    fn primary_monitor_bounds_are_valid() {
+        let (x, y, w, h) = primary_monitor_bounds().expect("основной монитор должен определяться");
+        assert!(w > 0 && h > 0);
+        assert!(w <= 20000 && h <= 20000);
+        // В виртуальных координатах Windows основной монитор всегда начинается с (0, 0),
+        // даже если соседний дисплей расположен левее или выше.
+        assert_eq!((x, y), (0, 0));
     }
 
     fn sample_book(id: &str) -> BookInput {
